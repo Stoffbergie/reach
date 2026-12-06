@@ -13,6 +13,8 @@
 
 [Website](https://reach.stoff.dev) · [How it works](#how-it-works) · [Issues](https://github.com/Stoffbergie/reach/issues)
 
+<img src="docs/demo.svg" alt="A terminal starts the reach agent with curl, gets a session code, runs uname and a failing ls through it with curl, gets the JSON result and ends the session.">
+
 </div>
 
 ---
