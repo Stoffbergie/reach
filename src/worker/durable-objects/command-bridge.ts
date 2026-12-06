@@ -24,8 +24,8 @@ export type Command = {
 
 export type CommandOutput = {
   exitCode: number;
-  stdout: string;
-  stderr: string;
+  stdout: Uint8Array;
+  stderr: Uint8Array;
 };
 
 export type CommandOutcome = { kind: "done"; output: CommandOutput } | { kind: "timeout" } | { kind: "ended" } | { kind: "oversized" };
@@ -104,7 +104,7 @@ export class CommandBridge extends DurableObject<Env> {
   }
 
   result(commandId: string, output: CommandOutput): void {
-    logInfo("command_result", { commandId, exitCode: output.exitCode, bytes: output.stdout.length + output.stderr.length });
+    logInfo("command_result", { commandId, exitCode: output.exitCode, bytes: output.stdout.byteLength + output.stderr.byteLength });
     this.finish(commandId, { kind: "done", output });
   }
 
