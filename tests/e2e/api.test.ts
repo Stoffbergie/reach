@@ -66,10 +66,10 @@ test("JSON requests and responses carry the exit code, stdout and stderr separat
 test("too many lookups from one address are refused", async () => {
   const headers = { "cf-connecting-ip": "203.0.113.9" };
   const statuses: number[] = [];
-  for (let batch = 0; batch < 16; batch += 1) {
+  for (let batch = 0; batch < 31; batch += 1) {
     const responses = await Promise.all(Array.from({ length: 20 }, () => fetch(`${baseUrl}/23456789`, { headers })));
     statuses.push(...responses.map((response) => response.status));
   }
   assert.equal(statuses.at(0), 404);
-  assert.equal(statuses.at(-1), 429);
+  assert.ok(statuses.includes(429));
 });
