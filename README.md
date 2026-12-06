@@ -89,14 +89,14 @@ curl https://reach.stoff.dev/<code> \
 
 Errors are plain text with a status code:
 
-| Status | Meaning                                     |
-| ------ | ------------------------------------------- |
-| 400    | Empty command or invalid JSON               |
-| 404    | Unknown session                             |
-| 410    | Session ended                               |
-| 413    | Command over 64 KB or output over 1 MB      |
-| 429    | More than 300 lookups a minute from your IP |
-| 504    | No result in time                           |
+| Status | Meaning                                                 |
+| ------ | ------------------------------------------------------- |
+| 400    | Empty command or invalid JSON                           |
+| 404    | Unknown session                                         |
+| 410    | Session ended                                           |
+| 413    | Command over 64 KB or output over 1 MB                  |
+| 429    | More than 300 lookups a minute from your IP or IPv6 /64 |
+| 504    | No result in time                                       |
 
 Check `shell` in the session status before choosing command syntax. The homepage and the top of each agent script carry the full usage, so `curl https://reach.stoff.dev` explains itself.
 
@@ -104,7 +104,7 @@ Check `shell` in the session status before choosing command syntax. The homepage
 
 ## Security
 
-The 8-character code is the only key to the session. Treat it like a password, share it only with whoever needs the shell, and end the session when you're done. Each IP address gets 300 session lookups a minute, so codes can't be guessed. Commands run as the user who started the agent, with that user's permissions.
+The 8-character code is the only key to the session. Treat it like a password, share it only with whoever needs the shell, and end the session when you're done. Each IPv4 address or IPv6 /64 network gets 300 session lookups a minute, so codes can't be guessed. Commands run as the user who started the agent, with that user's permissions.
 
 ## Limits
 
