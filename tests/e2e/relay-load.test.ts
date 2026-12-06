@@ -1,6 +1,6 @@
 import { test } from "vite-plus/test";
 import { strict as assert } from "node:assert";
-import { baseUrl, send, sleep } from "../helpers/reach";
+import { baseUrl, send, sleep, testAddress } from "../helpers/reach";
 
 test("relay bridge handles a burst of parallel commands without timeouts or result mixups", async () => {
   const session = await createSession();
@@ -19,6 +19,7 @@ test("relay bridge handles a burst of parallel commands without timeouts or resu
     for (const command of commands.reverse()) {
       const response = await fetch(`${baseUrl}/${session.id}/result/${command.id}?exit=0`, {
         method: "POST",
+        headers: testAddress(),
         body: `done:${command.body}`
       });
       assert.equal(response.status, 200);
@@ -31,7 +32,7 @@ test("relay bridge handles a burst of parallel commands without timeouts or resu
       assert.equal(item.response.text, `done:${item.body}`);
     }
   } finally {
-    await fetch(`${baseUrl}/${session.id}`, { method: "DELETE" });
+    await fetch(`${baseUrl}/${session.id}`, { method: "DELETE", headers: testAddress() });
   }
 });
 
@@ -45,7 +46,7 @@ async function createSession(): Promise<{ id: string }> {
 
 async function nextCommand(sessionId: string): Promise<{ id: string; body: string }> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    const response = await fetch(`${baseUrl}/${sessionId}/next`);
+    const response = await fetch(`${baseUrl}/${sessionId}/next`, { headers: testAddress() });
     if (response.status === 200) {
       const id = response.headers.get("X-Command-Id") || "";
       assert.ok(id);
