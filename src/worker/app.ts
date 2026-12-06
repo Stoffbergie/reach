@@ -142,7 +142,7 @@ app.notFound((c) => (wantsHtml(c.req.raw.headers) ? c.html(notFoundPage(), 404) 
 
 async function requireSession(c: AppContext, options: { allowEnded?: boolean; includeConnectionStatus?: boolean } = {}): Promise<SessionGuard> {
   const address = c.req.header("cf-connecting-ip");
-  if (address && !(await c.env.LOOKUPS.limit({ key: address })).success) {
+  if (address && !(await c.env.LOOKUPS.limit({ key: lookupLimitKey(address) })).success) {
     return { response: textResponse("Too many requests. Try again in a minute.\n", 429, { "Retry-After": "60" }) };
   }
 
@@ -154,6 +154,16 @@ async function requireSession(c: AppContext, options: { allowEnded?: boolean; in
   if (!session) return { response: textResponse("Session not found\n", 404) };
   if (session.endedAt && !options.allowEnded) return { response: textResponse("Session ended\n", 410) };
   return { session, bridge };
+}
+
+function lookupLimitKey(address: string): string {
+  if (!address.includes(":")) return address;
+  const [head, tail] = address.split("::");
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const zeroGroups = tail === undefined ? [] : Array.from({ length: Math.max(8 - headGroups.length - tailGroups.length, 0) }, () => "0");
+  const networkGroups = [...headGroups, ...zeroGroups, ...tailGroups].slice(0, 4);
+  return `${networkGroups.map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
 async function readCommand(request: Request): Promise<{ command: string; cwd: string; timeout: number }> {
