@@ -17,7 +17,7 @@ export type Session = Agent & {
 
 export type Command = {
   id: string;
-  command: string;
+  command: Uint8Array;
   cwd: string;
   timeout: number;
 };
@@ -75,7 +75,7 @@ export class CommandBridge extends DurableObject<Env> {
   async run(input: Omit<Command, "id">): Promise<CommandOutcome> {
     if (!(await this.active())) return { kind: "ended" };
     const command: Command = { id: crypto.randomUUID(), ...input };
-    logInfo("command_sent", { commandId: command.id, bytes: command.command.length, timeout: command.timeout });
+    logInfo("command_sent", { commandId: command.id, bytes: command.command.byteLength, timeout: command.timeout });
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.finish(command.id, { kind: "timeout" }), maxCommandWaitMs);
       this.pending.set(command.id, { resolve, timer });
