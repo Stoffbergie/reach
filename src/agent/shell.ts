@@ -45,7 +45,7 @@ end_session() {
 }
 
 cleanup() {
-  rm -f "\${headers_file:-}" "\${body_file:-}" "\${stdout_file:-}" "\${stderr_file:-}"
+  rm -f "\${headers_file:-}" "\${body_file:-}" "\${stdout_file:-}" "\${stderr_file:-}" "\${status_file:-}"
   end_session
 }
 
@@ -55,6 +55,7 @@ run_shell() {
   timeout_seconds=$3
   stdout_file=$4
   stderr_file=$5
+  status_file=$6
   if [ -n "$cwd" ]; then
     if [ ! -d "$cwd" ]; then
       printf 'Working directory does not exist: %s\\n' "$cwd" > "$stderr_file"
@@ -62,21 +63,22 @@ run_shell() {
     fi
     cd "$cwd" || return 1
   fi
+  runner='sh -c "$1"; printf %s "$?" > "$2"'
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$timeout_seconds" sh -c "$command_body" > "$stdout_file" 2> "$stderr_file"
-    exit_code=$?
+    timeout "$timeout_seconds" sh -c "$runner" sh "$command_body" "$status_file" > "$stdout_file" 2> "$stderr_file"
   else
-    sh -c "$command_body" > "$stdout_file" 2> "$stderr_file" &
+    sh -c "$runner" sh "$command_body" "$status_file" > "$stdout_file" 2> "$stderr_file" &
     command_pid=$!
     ( sleep "$timeout_seconds"; kill "$command_pid" 2>/dev/null ) &
     timeout_pid=$!
     wait "$command_pid"
-    exit_code=$?
     kill "$timeout_pid" 2>/dev/null || true
     wait "$timeout_pid" 2>/dev/null || true
-    [ "$exit_code" = "143" ] && exit_code=124
   fi
-  if [ "$exit_code" = "124" ]; then
+  exit_code=''
+  read -r exit_code < "$status_file" || true
+  if [ -z "$exit_code" ]; then
+    exit_code=124
     printf 'Command timed out after %s seconds\\n' "$timeout_seconds" >> "$stderr_file"
   fi
   return "$exit_code"
@@ -119,13 +121,14 @@ while true; do
   [ -n "$timeout_seconds" ] || timeout_seconds=${defaultCommandTimeoutSeconds}
   stdout_file=$(mktemp)
   stderr_file=$(mktemp)
+  status_file=$(mktemp)
   command_body=$(cat "$body_file")
-  (run_shell "$command_body" "$cwd" "$timeout_seconds" "$stdout_file" "$stderr_file")
+  (run_shell "$command_body" "$cwd" "$timeout_seconds" "$stdout_file" "$stderr_file" "$status_file")
   exit_code=$?
   stdout_bytes=$(wc -c < "$stdout_file")
   cat "$stdout_file" "$stderr_file" > "$body_file"
   curl -fsS --connect-timeout 5 --max-time 30 -X POST -H "X-Stdout-Bytes: $stdout_bytes" --data-binary "@$body_file" "$BASE_URL/$CODE/result/$command_id?exit=$exit_code" >/dev/null || true
-  rm -f "$headers_file" "$body_file" "$stdout_file" "$stderr_file"
+  rm -f "$headers_file" "$body_file" "$stdout_file" "$stderr_file" "$status_file"
 done
 `;
 }
