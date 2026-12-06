@@ -155,7 +155,8 @@ async function requireSession(c: AppContext, options: { allowEnded?: boolean; in
   const bridge = c.env.COMMAND_BRIDGES.getByName(code);
   const session = options.includeConnectionStatus ? await bridge.sessionStatus() : await bridge.session();
   if (!session) return { response: textResponse("Session not found\n", 404) };
-  if (session.endedAt && !options.allowEnded) return { response: textResponse("Session ended\n", 410) };
+  const ended = Boolean(session.endedAt) || Date.now() >= session.expiresAt;
+  if (ended && !options.allowEnded) return { response: textResponse("Session ended\n", 410) };
   return { session, bridge };
 }
 
