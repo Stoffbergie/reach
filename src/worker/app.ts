@@ -16,6 +16,8 @@ type SessionGuard = { session: Session & { connected?: boolean }; bridge: Durabl
 
 const sessionCodePattern = /^[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
 const textDecoder = new TextDecoder();
+const textEncoder = new TextEncoder();
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 const outputDecoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
 
 export const app = new HonoBase<{ Bindings: Env }>({ router: new TrieRouter() });
@@ -82,7 +84,7 @@ app.post("/:code", async (c) => {
   if ("response" in guard) return guard.response;
 
   const input = await readCommand(c.req.raw);
-  if (!input.command) return textResponse("Command is required\n", 400);
+  if (input.command.byteLength === 0) return textResponse("Command is required\n", 400);
 
   const outcome = await guard.bridge.run(input);
   if (outcome.kind === "timeout") return textResponse("Timed out waiting for command result\n", 504);
@@ -167,12 +169,12 @@ function lookupLimitKey(address: string): string {
   return `${networkGroups.map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
-async function readCommand(request: Request): Promise<{ command: string; cwd: string; timeout: number }> {
+async function readCommand(request: Request): Promise<{ command: Uint8Array; cwd: string; timeout: number }> {
   const url = new URL(request.url);
-  const text = textDecoder.decode(await readLimitedBytes(request, maxCommandBytes));
+  const bytes = await readLimitedBytes(request, maxCommandBytes);
   if (!request.headers.get("content-type")?.includes("application/json")) {
     return {
-      command: text.trim(),
+      command: rawCommand(bytes),
       cwd: cleanString(url.searchParams.get("cwd"), 500),
       timeout: normalizeTimeout(url.searchParams.get("timeout"))
     };
@@ -180,16 +182,33 @@ async function readCommand(request: Request): Promise<{ command: string; cwd: st
 
   let payload: { command?: unknown; cwd?: unknown; timeout?: unknown } | null;
   try {
-    payload = JSON.parse(text);
+    payload = JSON.parse(textDecoder.decode(bytes));
   } catch {
     throw new BadRequestError("Invalid JSON");
   }
   if (payload === null) throw new BadRequestError("Command is required");
   return {
-    command: cleanString(payload.command, maxCommandBytes).trim(),
+    command: textEncoder.encode(cleanString(payload.command, maxCommandBytes).trim()),
     cwd: cleanString(payload.cwd ?? url.searchParams.get("cwd"), 500),
     timeout: normalizeTimeout(payload.timeout ?? url.searchParams.get("timeout"))
   };
+}
+
+function rawCommand(bytes: Uint8Array): Uint8Array {
+  try {
+    return textEncoder.encode(strictDecoder.decode(bytes).trim());
+  } catch {
+    return trimWhitespaceBytes(bytes);
+  }
+}
+
+function trimWhitespaceBytes(bytes: Uint8Array): Uint8Array {
+  const whitespace = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20]);
+  let start = 0;
+  let end = bytes.byteLength;
+  while (start < end && whitespace.has(bytes[start])) start += 1;
+  while (end > start && whitespace.has(bytes[end - 1])) end -= 1;
+  return bytes.subarray(start, end);
 }
 
 function wantsHtml(headers: Headers): boolean {
