@@ -16,6 +16,7 @@ type SessionGuard = { session: Session & { connected?: boolean }; bridge: Durabl
 
 const sessionCodePattern = /^[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
 const textDecoder = new TextDecoder();
+const outputDecoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
 
 export const app = new HonoBase<{ Bindings: Env }>({ router: new TrieRouter() });
 
@@ -89,8 +90,8 @@ app.post("/:code", async (c) => {
   if (outcome.kind === "oversized") return textResponse(`Command output exceeds ${maxResultBytes} bytes\n`, 413);
 
   const { exitCode, stdout, stderr } = outcome.output;
-  if (c.req.header("accept")?.includes("application/json")) return Response.json({ exitCode, stdout, stderr });
-  return textResponse(stdout + stderr, 200, { "X-Exit-Code": String(exitCode) });
+  if (c.req.header("accept")?.includes("application/json")) return Response.json({ exitCode, stdout: outputDecoder.decode(stdout), stderr: outputDecoder.decode(stderr) });
+  return new Response(new Blob([stdout, stderr]), { headers: { "Content-Type": "text/plain; charset=utf-8", "X-Exit-Code": String(exitCode) } });
 });
 
 app.delete("/:code", async (c) => {
@@ -132,8 +133,8 @@ app.post("/:code/result/:commandId", async (c) => {
   const exitCode = Number.parseInt(c.req.query("exit") ?? "", 10);
   await guard.bridge.result(c.req.param("commandId"), {
     exitCode: Number.isNaN(exitCode) ? 1 : exitCode,
-    stdout: stdoutBytes === 0 ? "" : textDecoder.decode(bytes.subarray(0, stdoutBytes)),
-    stderr: stdoutBytes === bytes.byteLength ? "" : textDecoder.decode(bytes.subarray(stdoutBytes))
+    stdout: bytes.subarray(0, stdoutBytes),
+    stderr: bytes.subarray(stdoutBytes)
   });
   return textResponse("ok\n");
 });
