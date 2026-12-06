@@ -7,6 +7,7 @@ export const sessionCodePattern = /^[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
 
 export type Agent = {
   code: string;
+  pid: number;
   output: () => string;
   exit: (timeoutMs?: number) => Promise<number | null>;
   stop: () => void;
@@ -63,6 +64,7 @@ export async function startAgent(command: string, args: string[], options: Spawn
 
   const agent: Agent = {
     code: "",
+    pid: child.pid ?? 0,
     output,
     exit: async (timeoutMs = 10_000) => {
       const timeout = sleep(timeoutMs).then(() => {
@@ -92,12 +94,16 @@ export async function startAgent(command: string, args: string[], options: Spawn
 export async function send(code: string, command: string, options: SendOptions = {}): Promise<CommandResult> {
   const query = new URLSearchParams({ timeout: String(options.timeout ?? 10) });
   if (options.cwd) query.set("cwd", options.cwd);
-  const response = await fetch(`${baseUrl}/${code}?${query.toString()}`, { method: "POST", body: command });
+  const response = await fetch(`${baseUrl}/${code}?${query.toString()}`, { method: "POST", headers: testAddress(), body: command });
   return { status: response.status, text: await response.text(), headers: response.headers };
 }
 
 export async function end(code: string): Promise<Response> {
-  return fetch(`${baseUrl}/${code}`, { method: "DELETE" });
+  return fetch(`${baseUrl}/${code}`, { method: "DELETE", headers: testAddress() });
+}
+
+export function testAddress(): Record<string, string> {
+  return { "cf-connecting-ip": `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}` };
 }
 
 export function sleep(ms: number): Promise<void> {
@@ -106,4 +112,35 @@ export function sleep(ms: number): Promise<void> {
 
 export function assertOk(result: CommandResult, agent: Agent): void {
   assert.equal(result.status, 200, `${result.text}\n${agent.output()}`);
+}
+
+export type AgentReply = {
+  exitCode: number;
+  stdout: Uint8Array;
+  stderr: Uint8Array;
+};
+
+export type DeliveredCommand = {
+  id: string;
+  body: Uint8Array;
+  headers: Headers;
+};
+
+export async function createSession(): Promise<string> {
+  const response = await fetch(baseUrl, { method: "POST" });
+  assert.equal(response.status, 201);
+  return (await response.text()).trim();
+}
+
+export async function takeCommand(code: string): Promise<DeliveredCommand> {
+  const response = await fetch(`${baseUrl}/${code}/next`, { headers: testAddress() });
+  assert.equal(response.status, 200);
+  return { id: response.headers.get("X-Command-Id") ?? "", body: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
+}
+
+export async function postResult(code: string, commandId: string, reply: AgentReply): Promise<Response> {
+  const body = new Uint8Array(reply.stdout.byteLength + reply.stderr.byteLength);
+  body.set(reply.stdout, 0);
+  body.set(reply.stderr, reply.stdout.byteLength);
+  return fetch(`${baseUrl}/${code}/result/${commandId}?exit=${reply.exitCode}`, { method: "POST", headers: { ...testAddress(), "X-Stdout-Bytes": String(reply.stdout.byteLength) }, body });
 }
