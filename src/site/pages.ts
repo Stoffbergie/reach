@@ -46,7 +46,7 @@ function usage(origin: string): Section[] {
         [
           `curl ${origin}/<code> -d pwd`,
           "Run a command",
-          "Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. Exit code 124 means the command timed out. Use --data-raw if the command starts with @."
+          'Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. A command that runs out of time returns exit code 124 with "Command timed out after N seconds" on stderr. Use --data-raw if the command starts with @.'
         ],
         [`curl ${origin}/<code>`, "Check the session", "Returns JSON with code, shell (sh or powershell), platform, connected and expiresAt. Check shell before choosing command syntax."],
         [`curl -X DELETE ${origin}/<code>`, "End the session", "The agent exits. Sessions also end on their own after 2 hours."]

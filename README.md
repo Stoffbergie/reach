@@ -60,7 +60,7 @@ The agent prints an 8-character code and copies it to your clipboard.
 | Check the session            | `curl https://reach.stoff.dev/<code>`                             |
 | End the session              | `curl -X DELETE https://reach.stoff.dev/<code>`                   |
 
-Output comes back exactly as the command wrote it, binary included, stdout then stderr, with the exit code in the `X-Exit-Code` header. Exit code 124 means the command hit its timeout (default 30 seconds, up to 50).
+Output comes back exactly as the command wrote it, binary included, stdout then stderr, with the exit code in the `X-Exit-Code` header. A command that hits its timeout (default 30 seconds, up to 50) returns exit code 124 with `Command timed out after N seconds` on stderr.
 
 The session check returns JSON with `code`, `shell` (`sh` or `powershell`), `platform`, `connected` and `expiresAt`.
 
