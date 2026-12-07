@@ -97,7 +97,7 @@ test.skipIf(!posix || process.platform === "win32")("POSIX agent stops slow comm
   const dir = await mkdtemp(join(tmpdir(), "reach-no-timeout-"));
   const bin = join(dir, "bin");
   await mkdir(bin);
-  for (const command of ["awk", "base64", "cat", "curl", "date", "kill", "mktemp", "rm", "sh", "sleep", "uname", "wc"]) {
+  for (const command of ["awk", "base64", "cat", "curl", "kill", "mktemp", "rm", "sh", "sleep", "uname"]) {
     const path = findCommand(command);
     if (path) await symlink(path, join(bin, command));
   }
