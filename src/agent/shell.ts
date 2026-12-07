@@ -49,6 +49,13 @@ cleanup() {
   end_session
 }
 
+stop_command() {
+  descendants=$(ps -A -o pid= -o ppid= 2>/dev/null | awk -v root="$1" '{ parent[$1] = $2 } END { for (pid in parent) { ancestor = parent[pid]; while (ancestor > 1 && ancestor != root) ancestor = parent[ancestor]; if (ancestor == root) print pid } }')
+  kill "$1" 2>/dev/null || return 1
+  [ -z "$descendants" ] || kill $descendants 2>/dev/null
+  return 0
+}
+
 run_shell() {
   command_body=$1
   cwd=$2
@@ -63,20 +70,25 @@ run_shell() {
     cd "$cwd" || return 1
   fi
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$timeout_seconds" sh -c "$command_body" > "$stdout_file" 2> "$stderr_file"
-    exit_code=$?
+    timeout "$((timeout_seconds + 1))" sh -c "$command_body" > "$stdout_file" 2> "$stderr_file" &
   else
     sh -c "$command_body" > "$stdout_file" 2> "$stderr_file" &
-    command_pid=$!
-    ( sleep "$timeout_seconds"; kill "$command_pid" 2>/dev/null ) &
-    timeout_pid=$!
-    wait "$command_pid"
-    exit_code=$?
-    kill "$timeout_pid" 2>/dev/null || true
-    wait "$timeout_pid" 2>/dev/null || true
-    [ "$exit_code" = "143" ] && exit_code=124
   fi
-  if [ "$exit_code" = "124" ]; then
+  command_pid=$!
+  (
+    trap 'kill $! 2>/dev/null; exit 1' TERM
+    sleep "$timeout_seconds" &
+    wait $! || exit 1
+    trap '' TERM
+    stop_command "$command_pid"
+  ) &
+  timer_pid=$!
+  trap 'kill "$timer_pid" 2>/dev/null; stop_command "$command_pid"; exit 130' INT TERM
+  wait "$command_pid" 2>/dev/null
+  exit_code=$?
+  kill "$timer_pid" 2>/dev/null
+  if wait "$timer_pid" 2>/dev/null; then
+    exit_code=124
     printf 'Command timed out after %s seconds\\n' "$timeout_seconds" >> "$stderr_file"
   fi
   return "$exit_code"
