@@ -22,15 +22,15 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "hono": "^4.13.23"
+    "hono": "^5.0.2"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
-    "@cloudflare/workers-types": "^5.20261203.1",
-    "@types/node": "^26.6.11",
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^26.6.12",
     "fast-check": "^4.11.0",
     "vite-plus": "catalog:",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   },
   "devEngines": {
     "packageManager": {
