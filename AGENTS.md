@@ -8,3 +8,10 @@ Contract notes for this repo:
 - The usage rows in `src/site/pages.ts` are the documentation: the homepage, its hidden descriptions for agents, and the comment header of both agent scripts come from them. Change behaviour and usage together.
 - Pages are monospace, monotone and framework-free, with system fonts only, matching keep.stoff.dev.
 - Tests are end-to-end in `tests/e2e` against the real Worker with real agents. Cover user workflows, not internals.
+
+## CI runs on Jog
+
+Jobs whose `runs-on` is `jog`, `jog-4vcpu`, `jog-8vcpu`, `jog-16vcpu`, or `jog-32vcpu` run on Jog (`https://usejog.com`), not on GitHub-hosted machines.
+Keep them on Jog: never switch a failing job back to `ubuntu-latest` to make it pass.
+If a job fails because a tool is missing, add a step that installs it.
+Sizes, prices, and preinstalled tools: https://usejog.com/llms.txt
