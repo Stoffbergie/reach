@@ -89,14 +89,15 @@ curl https://reach.stoff.dev/<code> \
 
 Errors are plain text with a status code:
 
-| Status | Meaning                                                 |
-| ------ | ------------------------------------------------------- |
-| 400    | Empty command or invalid JSON                           |
-| 404    | Unknown session                                         |
-| 410    | Session ended                                           |
-| 413    | Command over 64 KB or output over 1 MB                  |
-| 429    | More than 300 lookups a minute from your IP or IPv6 /64 |
-| 504    | No result in time                                       |
+| Status | Meaning                                                      |
+| ------ | ------------------------------------------------------------ |
+| 400    | Empty command or invalid JSON                                |
+| 404    | Unknown session                                              |
+| 410    | Session ended                                                |
+| 413    | Command over 64 KB or output over 1 MB                       |
+| 429    | More than 300 lookups a minute from your IP or IPv6 /64      |
+| 503    | Machine not connected or still busy; the command did not run |
+| 504    | No result in time; the command may have run                  |
 
 Check `shell` in the session status before choosing command syntax. The homepage and the top of each agent script carry the full usage, so `curl https://reach.stoff.dev` explains itself.
 

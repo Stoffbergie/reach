@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { maxCommandWaitMs, nextWaitMs, resultGraceMs, sessionTtlMs } from "../../shared/config";
+import { agentReturnMs, maxCommandWaitMs, nextWaitMs, pickupCheckMs, resultGraceMs, sessionTtlMs } from "../../shared/config";
 import { logInfo } from "../../shared/log";
 import type { Env } from "../env";
 
@@ -28,7 +28,7 @@ export type CommandOutput = {
   stderr: Uint8Array;
 };
 
-export type CommandOutcome = { kind: "done"; output: CommandOutput } | { kind: "timeout" } | { kind: "ended" } | { kind: "oversized" };
+export type CommandOutcome = { kind: "done"; output: CommandOutput } | { kind: "timeout" } | { kind: "ended" } | { kind: "oversized" } | { kind: "disconnected" } | { kind: "busy" };
 
 type Pending = {
   resolve: (outcome: CommandOutcome) => void;
@@ -36,17 +36,16 @@ type Pending = {
 };
 
 type Poller = {
+  id: string;
   resolve: (command: Command | null) => void;
   timer: ReturnType<typeof setTimeout>;
 };
-
-const agentGoneAfterMs = nextWaitMs + 15_000;
 
 export class CommandBridge extends DurableObject<Env> {
   private queue: Command[] = [];
   private pending = new Map<string, Pending>();
   private pollers: Poller[] = [];
-  private lastPollAt = 0;
+  private agentDueBy = 0;
 
   async create(code: string, agent: Agent): Promise<boolean> {
     if (await this.session()) return false;
@@ -54,7 +53,7 @@ export class CommandBridge extends DurableObject<Env> {
     const session: Session = { code, ...agent, createdAt: now, expiresAt: now + sessionTtlMs };
     await this.ctx.storage.put("session", session);
     await this.ctx.storage.setAlarm(session.expiresAt);
-    this.lastPollAt = now;
+    this.expectAgentWithin(agentReturnMs);
     return true;
   }
 
@@ -69,7 +68,7 @@ export class CommandBridge extends DurableObject<Env> {
   }
 
   connected(): boolean {
-    return this.pollers.length > 0 || Date.now() - this.lastPollAt < agentGoneAfterMs;
+    return this.pollers.length > 0 || Date.now() < this.agentDueBy;
   }
 
   async run(input: Omit<Command, "id">): Promise<CommandOutcome> {
@@ -77,25 +76,22 @@ export class CommandBridge extends DurableObject<Env> {
     const command: Command = { id: crypto.randomUUID(), ...input };
     logInfo("command_sent", { commandId: command.id, bytes: command.command.byteLength, timeout: command.timeout });
     return new Promise((resolve) => {
-      const timer = setTimeout(() => this.finish(command.id, { kind: "timeout" }), maxCommandWaitMs);
-      this.pending.set(command.id, { resolve, timer });
+      this.pending.set(command.id, { resolve, timer: this.schedulePickupCheck(command.id, Date.now()) });
       this.dispatch(command);
     });
   }
 
-  async next(): Promise<Command | null> {
-    this.lastPollAt = Date.now();
+  async next(pollId: string): Promise<Command | null> {
     if (!(await this.active())) return null;
     const queued = this.queue.shift();
     if (queued) return this.deliver(queued);
     return new Promise((resolve) => {
       const poller: Poller = {
-        resolve: (command) => {
-          this.lastPollAt = Date.now();
-          resolve(command);
-        },
+        id: pollId,
+        resolve,
         timer: setTimeout(() => {
           this.pollers = this.pollers.filter((waiting) => waiting !== poller);
+          this.expectAgentWithin(agentReturnMs);
           poller.resolve(null);
         }, nextWaitMs)
       };
@@ -103,7 +99,17 @@ export class CommandBridge extends DurableObject<Env> {
     });
   }
 
+  abandonPoll(pollId: string): void {
+    const poller = this.pollers.find((waiting) => waiting.id === pollId);
+    if (!poller) return;
+    clearTimeout(poller.timer);
+    this.pollers = this.pollers.filter((waiting) => waiting !== poller);
+    poller.resolve(null);
+    this.agentDueBy = 0;
+  }
+
   result(commandId: string, output: CommandOutput): void {
+    this.expectAgentWithin(agentReturnMs);
     logInfo("command_result", { commandId, exitCode: output.exitCode, bytes: output.stdout.byteLength + output.stderr.byteLength });
     this.finish(commandId, { kind: "done", output });
   }
@@ -128,6 +134,20 @@ export class CommandBridge extends DurableObject<Env> {
     return Boolean(session && !session.endedAt);
   }
 
+  private expectAgentWithin(waitMs: number): void {
+    this.agentDueBy = Date.now() + waitMs;
+  }
+
+  private schedulePickupCheck(commandId: string, queuedAt: number): ReturnType<typeof setTimeout> {
+    return setTimeout(() => {
+      const pending = this.pending.get(commandId);
+      if (!pending) return;
+      if (!this.connected()) this.finish(commandId, { kind: "disconnected" });
+      else if (Date.now() - queuedAt >= maxCommandWaitMs) this.finish(commandId, { kind: "busy" });
+      else pending.timer = this.schedulePickupCheck(commandId, queuedAt);
+    }, pickupCheckMs);
+  }
+
   private dispatch(command: Command): void {
     const poller = this.pollers.shift();
     if (!poller) {
@@ -139,6 +159,7 @@ export class CommandBridge extends DurableObject<Env> {
   }
 
   private deliver(command: Command): Command {
+    this.expectAgentWithin(command.timeout * 1000 + resultGraceMs);
     const pending = this.pending.get(command.id);
     if (pending) {
       clearTimeout(pending.timer);

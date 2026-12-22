@@ -69,7 +69,7 @@ function usage(origin: string): Section[] {
 }
 
 const LIMITS =
-  "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 504 no result in time. The code is the only key, so end the session when you're done.";
+  "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
 
 export function scriptUsage(origin: string, comment: string): string {
   const lines = [`reach: ${TAGLINE}`, ""];
