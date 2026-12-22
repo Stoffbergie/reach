@@ -47,7 +47,7 @@ function usage(origin: string): Section[] {
         [
           `curl ${origin}/<code> -d pwd`,
           "Run a command",
-          'Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. A command that runs out of time returns exit code 124 with "Command timed out after N seconds" on stderr. Use --data-raw if the command starts with @. Commands sent together can run in any order, so wait for each answer when the order matters.'
+          'Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. A command that runs out of time returns exit code 124 with "Command timed out after N seconds" on stderr. Use --data-raw if the command starts with @. Commands run one at a time. Sent together they can run in any order, so wait for each answer when the order matters.'
         ],
         [`curl ${origin}/<code>`, "Check the session", "Returns JSON with code, shell (sh or powershell), platform, connected and expiresAt. Check shell before choosing command syntax."],
         [`curl -X DELETE ${origin}/<code>`, "End the session", "The agent exits. Sessions also end on their own after 2 hours."]
@@ -60,7 +60,7 @@ function usage(origin: string): Section[] {
         [
           `curl ${origin}/<code> --data-binary @deploy.sh`,
           "Run a script file",
-          "Sends the file as one command. --data-binary keeps newlines, which -d strips. For a command with quotes in it, sent from sh or bash: end the line with --data-binary @- <<'EOF', write the command on the next lines, then EOF on a line of its own."
+          "Sends the file as one command. It runs in sh, without stdin. For a bash script, or a script that reads input, use the recipe in the guide. --data-binary keeps newlines, which -d strips. For a command with quotes in it, sent from sh or bash: end the line with --data-binary @- <<'EOF', write the command on the next lines, then EOF on a line of its own."
         ],
         [`curl ${origin}/<code> -H 'Accept: application/json' -d 'npm test'`, "Get JSON back", 'Returns {"exitCode": 0, "stdout": "...", "stderr": "..."} with stdout and stderr kept apart.'],
         [
@@ -77,7 +77,7 @@ const LIMITS =
   "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown or expired session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
 
 export function scriptUsage(origin: string, comment: string): string {
-  const lines = [`reach: ${TAGLINE}`, "", `Full guide, with recipes for long jobs, files, large output, Python and PowerShell: ${origin}/llms.txt`, ""];
+  const lines = [`reach: ${TAGLINE}`, "", `Full guide, with recipes for long jobs, bash scripts, files, large output, Python and PowerShell: ${origin}/llms.txt`, ""];
   for (const section of usage(origin)) {
     lines.push(section.title.toUpperCase());
     for (const [command, , description] of section.rows) lines.push(`  ${command}`, `      ${description}`);
