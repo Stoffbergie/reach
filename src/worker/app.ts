@@ -7,7 +7,7 @@ import { maxCommandBytes, maxResultBytes } from "../shared/config";
 import { base64Encode, randomSessionCode } from "../shared/crypto";
 import { BadRequestError, cleanString, normalizeTimeout, PayloadTooLargeError, readLimitedBytes, textResponse } from "../shared/http";
 import { logInfo } from "../shared/log";
-import { homePage, notFoundPage } from "../site/pages";
+import { homePage, notFoundPage, startCommands } from "../site/pages";
 import type { CommandBridge, Session } from "./durable-objects/command-bridge";
 import type { Env } from "./env";
 
@@ -111,8 +111,10 @@ app.get("/:code/next", async (c) => {
   const guard = await requireSession(c);
   if ("response" in guard) return guard.response;
 
+  const { signal } = c.req.raw;
+  if (signal.aborted) return new Response(null, { status: 204 });
   const pollId = crypto.randomUUID();
-  c.req.raw.signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.abandonPoll(pollId)));
+  signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.abandonPoll(pollId)));
   const command = await guard.bridge.next(pollId);
   if (!command) return new Response(null, { status: 204 });
 
@@ -166,9 +168,8 @@ async function requireSession(c: AppContext, options: { allowEnded?: boolean; in
 }
 
 function reconnectHint(c: AppContext, session: Session): string {
-  const origin = new URL(c.req.url).origin;
-  const startAgent = session.shell === "powershell" ? `irm ${origin} | iex` : `curl -sS ${origin} | sh`;
-  return `To reconnect, run this on the machine and use the new code it prints: ${startAgent}`;
+  const { sh, powershell } = startCommands(new URL(c.req.url).origin);
+  return `To reconnect, run this on the machine and use the new code it prints: ${session.shell === "powershell" ? powershell : sh}`;
 }
 
 function lookupLimitKey(address: string): string {

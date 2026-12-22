@@ -27,17 +27,18 @@ details p{margin-top:2rem}
 type Row = [command: string, label: string, description: string];
 type Section = { title: string; rows: Row[] };
 
+export function startCommands(origin: string): { sh: string; powershell: string } {
+  return { sh: `curl -sS ${origin} | sh`, powershell: `irm ${origin} | iex` };
+}
+
 function usage(origin: string): Section[] {
+  const { sh, powershell } = startCommands(origin);
   return [
     {
       title: "On the target",
       rows: [
-        [
-          `curl -sS ${origin} | sh`,
-          "macOS and Linux",
-          "Run this on the machine you want to reach. It prints an 8-character session code and copies it to the clipboard. Ctrl+C stops the agent and ends the session."
-        ],
-        [`irm ${origin} | iex`, "Windows PowerShell", "The same agent for PowerShell. Commands you send run as PowerShell, not sh."]
+        [sh, "macOS and Linux", "Run this on the machine you want to reach. It prints an 8-character session code and copies it to the clipboard. Ctrl+C stops the agent and ends the session."],
+        [powershell, "Windows PowerShell", "The same agent for PowerShell. Commands you send run as PowerShell, not sh."]
       ]
     },
     {
