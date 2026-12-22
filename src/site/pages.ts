@@ -73,11 +73,13 @@ function usage(origin: string): Section[] {
   ];
 }
 
+const RECIPES = '"Run a long job", "Send quotes safely", "Run a bash script", "Send a file", "Fetch a file, or large output", "Call it from Python", "Work with a PowerShell machine".';
+
 const LIMITS =
   "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown or expired session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
 
 export function scriptUsage(origin: string, comment: string): string {
-  const lines = [`reach: ${TAGLINE}`, "", `Full guide, with recipes for long jobs, bash scripts, files, large output, Python and PowerShell: ${origin}/llms.txt`, ""];
+  const lines = [`reach: ${TAGLINE}`, "", `Full guide: ${origin}/llms.txt`, `Its recipes: ${RECIPES}`, ""];
   for (const section of usage(origin)) {
     lines.push(section.title.toUpperCase());
     for (const [command, , description] of section.rows) lines.push(`  ${command}`, `      ${description}`);
