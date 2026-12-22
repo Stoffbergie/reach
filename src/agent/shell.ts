@@ -57,7 +57,7 @@ stop_command() {
 }
 
 run_shell() {
-  command_body=$1
+  command_file=$1
   cwd=$2
   timeout_seconds=$3
   stdout_file=$4
@@ -70,9 +70,9 @@ run_shell() {
     cd "$cwd" || return 1
   fi
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$((timeout_seconds + 1))" sh -c "$command_body" > "$stdout_file" 2> "$stderr_file" &
+    timeout "$((timeout_seconds + 1))" sh "$command_file" > "$stdout_file" 2> "$stderr_file" &
   else
-    sh -c "$command_body" > "$stdout_file" 2> "$stderr_file" &
+    sh "$command_file" > "$stdout_file" 2> "$stderr_file" &
   fi
   command_pid=$!
   (
@@ -132,8 +132,7 @@ while true; do
   [ -n "$timeout_seconds" ] || timeout_seconds=${defaultCommandTimeoutSeconds}
   stdout_file=$(mktemp)
   stderr_file=$(mktemp)
-  command_body=$(cat "$body_file")
-  (run_shell "$command_body" "$cwd" "$timeout_seconds" "$stdout_file" "$stderr_file")
+  (run_shell "$body_file" "$cwd" "$timeout_seconds" "$stdout_file" "$stderr_file")
   exit_code=$?
   stdout_bytes=$(wc -c < "$stdout_file")
   cat "$stdout_file" "$stderr_file" > "$body_file"
