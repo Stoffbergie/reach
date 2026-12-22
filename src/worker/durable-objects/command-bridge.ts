@@ -84,6 +84,7 @@ export class CommandBridge extends DurableObject<Env> {
 
   async next(pollId: string, lastReceivedId?: string): Promise<Command | null> {
     if (!(await this.active())) return null;
+    this.releasePollers();
     const lost = this.lostDelivery(lastReceivedId);
     if (lost) return this.deliver(lost);
     const queued = this.queue.shift();
@@ -191,13 +192,18 @@ export class CommandBridge extends DurableObject<Env> {
     pending.resolve(outcome);
   }
 
-  private cancelAll(): void {
-    this.queue = [];
-    for (const commandId of this.pending.keys()) this.finish(commandId, { kind: "ended" });
+  /** The agent polls once at a time, so an older poll that still waits is dead and must not be given a command. */
+  private releasePollers(): void {
     for (const poller of this.pollers) {
       clearTimeout(poller.timer);
       poller.resolve(null);
     }
     this.pollers = [];
+  }
+
+  private cancelAll(): void {
+    this.queue = [];
+    for (const commandId of this.pending.keys()) this.finish(commandId, { kind: "ended" });
+    this.releasePollers();
   }
 }
