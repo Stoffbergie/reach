@@ -86,7 +86,10 @@ export class CommandBridge extends DurableObject<Env> {
     if (!(await this.active())) return null;
     this.releasePollers();
     const lost = this.lostDelivery(lastReceivedId);
-    if (lost) return this.deliver(lost);
+    if (lost) {
+      this.expectAgentWithin(lost.timeout * 1000 + resultGraceMs);
+      return lost;
+    }
     const queued = this.queue.shift();
     if (queued) return this.deliver(queued);
     return new Promise((resolve) => {
