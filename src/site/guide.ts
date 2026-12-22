@@ -56,7 +56,7 @@ The code is the only key. Treat it like a password.
 - Commands run one at a time. When the order matters, wait for each answer before you send the next: commands sent together can run in any order. To do anything else while a long command runs, start the long one in the background: see "Run a long job".
 - Commands have no stdin. Anything that prompts gets end of file: see "Send quotes safely, or answer a program that asks questions".
 - The time limit is ${defaultCommandTimeoutSeconds} seconds. Set 1 to ${maxCommandTimeoutSeconds} with \`?timeout=${maxCommandTimeoutSeconds}\`. At the limit, the command and everything it started in the foreground is killed. You still get the output so far, with exit code 124. Let your own HTTP client wait at least 120 seconds, because a command may first wait for an earlier one.
-- HTTP 200 means the command ran, whatever its exit code. Any other status is an error from reach: see "Errors".
+- HTTP 200 means you have the command's result, whatever its exit code. Any other status is an error from reach: see "Errors".
 - Use \`--data-raw\` for a command that starts with \`@\`, and \`--data-binary @script.sh\` to send a script file with its newlines.
 - Without \`Accept: application/json\` you get the raw bytes, stdout then stderr, and the exit code in the \`X-Exit-Code\` header. Use that for binary output from macOS and Linux: JSON replaces bytes that are not UTF-8.
 
@@ -114,7 +114,7 @@ A command holds up to ${maxCommandSize} (${maxCommandBytes.toLocaleString("en-US
 \`\`\`sh
 parts=$(mktemp -d)
 split -a 4 -b 45000 app.tgz "$parts/"
-curl -sS "$URL" -d 'rm -rf /tmp/app.parts; mkdir /tmp/app.parts'
+curl -fsS --retry 3 "$URL" -d 'rm -rf /tmp/app.parts; mkdir /tmp/app.parts'
 for part in "$parts"/*; do
   { echo "base64 -d <<'EOF' > /tmp/app.parts/\${part##*/}"; base64 < "$part"; echo EOF; } | curl -fsS --retry 3 "$URL" --data-binary @- || break
 done
