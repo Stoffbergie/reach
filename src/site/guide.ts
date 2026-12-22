@@ -107,7 +107,7 @@ The script and its input can be about 45 KB together. Send a larger file first, 
   curl -sS "$URL" -H 'Accept: application/json' --data-binary @-
 \`\`\`
 
-### Send a file of any size
+### Send a file
 
 A command holds up to ${maxCommandSize} (${maxCommandBytes.toLocaleString("en-US")} bytes), so larger files go in parts. This copies \`app.tgz\` to \`/tmp/app.tgz\`. The two checksums must match. If they differ, run all of it again:
 
@@ -120,10 +120,10 @@ for part in "$parts"/*; do
 done
 rm -r "$parts"
 cksum app.tgz
-curl -sS "$URL" -d 'cat /tmp/app.parts/* > /tmp/app.tgz; rm -r /tmp/app.parts; cksum /tmp/app.tgz'
+curl -fsS --retry 3 "$URL" -d 'cat /tmp/app.parts/* > /tmp/app.tgz; rm -r /tmp/app.parts; cksum /tmp/app.tgz'
 \`\`\`
 
-\`--retry\` waits a minute when you reach the limit of 300 requests a minute, so expect about 5 MB a minute. For a much larger file, have the machine download it from a link.
+\`--retry\` waits a minute when you reach the limit of 300 requests a minute, so expect about 5 MB a minute. It needs curl 7.67 or newer (\`curl --version\`) for that. Have the machine download a file over 500 MB from a link instead, because the session would end first.
 
 For a folder, send \`tar -czf app.tgz folder\` and unpack it with \`tar -xpzf /tmp/app.tgz -C /where\`, where \`p\` keeps the file permissions.
 
