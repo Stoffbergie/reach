@@ -1,4 +1,4 @@
-import { defaultCommandTimeoutSeconds } from "../shared/config";
+import { defaultCommandTimeoutSeconds, resultAttempts } from "../shared/config";
 import { quotePowerShell } from "../shared/strings";
 import { scriptUsage } from "../site/pages";
 
@@ -183,7 +183,7 @@ try {
       $Stdout.CopyTo($ResultBody, 0)
       $Stderr.CopyTo($ResultBody, $Stdout.Length)
     }
-    foreach ($Attempt in 1..3) {
+    foreach ($Attempt in 1..${resultAttempts}) {
       try {
         Invoke-AgentRequest -Method Post -Path "/$Code/result/\${CommandId}?exit=$([int]$Result.ExitCode)" -Body $ResultBody -ContentType "application/octet-stream" -Headers @{ "X-Stdout-Bytes" = [string]$Stdout.Length } | Out-Null
         break
