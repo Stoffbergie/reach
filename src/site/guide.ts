@@ -120,8 +120,8 @@ for part in "$parts"/*; do
 done
 rm -r "$parts"
 cksum app.tgz
-curl -fsS --retry 3 "$URL" -d 'cat /tmp/app.parts/* > /tmp/app.tgz; cksum /tmp/app.tgz'
-curl -sS "$URL" -d 'rm -r /tmp/app.parts'
+curl -fsS --retry 3 "$URL" -d 'cat /tmp/app.parts/* > /tmp/app.tgz; cksum /tmp/app.tgz' &&
+  curl -fsS --retry 3 "$URL" -d 'rm -r /tmp/app.parts'
 \`\`\`
 
 \`--retry\` waits a minute when you reach the limit of 300 requests a minute, so expect about 5 MB a minute. It needs curl 7.67 or newer (\`curl --version\`) for that. Have the machine download a file over 500 MB from a link instead, because the session would end first.
