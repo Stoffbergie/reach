@@ -149,7 +149,12 @@ Write-Host "Stop anytime: Ctrl+C"
 try { [Console]::TreatControlCAsInput = $false } catch {}
 try {
   while ($true) {
-    $Response = Invoke-AgentRequest -Method Get -Path "/$Code/next"
+    try {
+      $Response = Invoke-AgentRequest -Method Get -Path "/$Code/next"
+    } catch {
+      Start-Sleep -Seconds 1
+      continue
+    }
     $StatusCode = $Response.StatusCode
     if ($StatusCode -eq 204) {
       continue
@@ -178,7 +183,14 @@ try {
       $Stdout.CopyTo($ResultBody, 0)
       $Stderr.CopyTo($ResultBody, $Stdout.Length)
     }
-    Invoke-AgentRequest -Method Post -Path "/$Code/result/\${CommandId}?exit=$([int]$Result.ExitCode)" -Body $ResultBody -ContentType "application/octet-stream" -Headers @{ "X-Stdout-Bytes" = [string]$Stdout.Length } | Out-Null
+    foreach ($Attempt in 1..3) {
+      try {
+        Invoke-AgentRequest -Method Post -Path "/$Code/result/\${CommandId}?exit=$([int]$Result.ExitCode)" -Body $ResultBody -ContentType "application/octet-stream" -Headers @{ "X-Stdout-Bytes" = [string]$Stdout.Length } | Out-Null
+        break
+      } catch {
+        Start-Sleep -Seconds 1
+      }
+    }
   }
 } finally {
   Stop-Session

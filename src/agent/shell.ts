@@ -2,6 +2,8 @@ import { defaultCommandTimeoutSeconds } from "../shared/config";
 import { quoteShell } from "../shared/strings";
 import { scriptUsage } from "../site/pages";
 
+const curlHttpError = 22;
+
 export function shellAgentScript(baseUrl: string): string {
   return `#!/bin/sh
 ${scriptUsage(baseUrl, "#")}
@@ -136,7 +138,13 @@ while true; do
   exit_code=$?
   stdout_bytes=$(wc -c < "$stdout_file")
   cat "$stdout_file" "$stderr_file" > "$body_file"
-  curl -fsS --connect-timeout 5 --max-time 30 -X POST -H "X-Stdout-Bytes: $stdout_bytes" --data-binary "@$body_file" "$BASE_URL/$CODE/result/$command_id?exit=$exit_code" >/dev/null || true
+  for attempt in 1 2 3; do
+    curl -fsS --connect-timeout 5 --max-time 30 -X POST -H "X-Stdout-Bytes: $stdout_bytes" --data-binary "@$body_file" "$BASE_URL/$CODE/result/$command_id?exit=$exit_code" >/dev/null
+    case $? in
+      0 | ${curlHttpError}) break ;;
+    esac
+    sleep 1
+  done
   rm -f "$headers_file" "$body_file" "$stdout_file" "$stderr_file"
 done
 `;
