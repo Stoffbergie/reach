@@ -34,11 +34,11 @@ A small agent on the remote machine waits for commands. You send them with curl 
 2. Send commands from anywhere:
 
    \`\`\`sh
-   curl -sS ${origin}/<code> -H 'Accept: application/json' -d 'uname -a'
+   curl -sS ${origin}/<code> -H 'Accept: application/json' -d 'pwd'
    \`\`\`
 
    \`\`\`json
-   {"exitCode":0,"stdout":"Linux box 6.8.0 ...\\n","stderr":""}
+   {"exitCode":0,"stdout":"/home/ann\\n","stderr":""}
    \`\`\`
 
 3. End the session when every command and download has finished. The code stops working for good, and the agent exits.
@@ -58,7 +58,7 @@ The code is the only key. Treat it like a password.
 - The time limit is ${defaultCommandTimeoutSeconds} seconds. Set 1 to ${maxCommandTimeoutSeconds} with \`?timeout=${maxCommandTimeoutSeconds}\`. At the limit, the command and everything it started in the foreground is killed. You still get the output so far, with exit code 124. Let your own HTTP client wait at least 120 seconds, because a command may first wait for an earlier one.
 - HTTP 200 means the command ran, whatever its exit code. Any other status is an error from reach: see "Errors".
 - Use \`--data-raw\` for a command that starts with \`@\`, and \`--data-binary @script.sh\` to send a script file with its newlines.
-- Without \`Accept: application/json\` you get the raw bytes, stdout then stderr, and the exit code in the \`X-Exit-Code\` header. Use that for binary output: JSON replaces bytes that are not UTF-8.
+- Without \`Accept: application/json\` you get the raw bytes, stdout then stderr, and the exit code in the \`X-Exit-Code\` header. Use that for binary output from macOS and Linux: JSON replaces bytes that are not UTF-8.
 
 ## Recipes
 
@@ -99,6 +99,8 @@ EOF
 
 ### Run a bash script, or give a command input
 
+The script and its input can be about 45 KB together. Send a larger file first, with the next recipe.
+
 \`\`\`sh
 { echo "base64 -d <<'EOF' > /tmp/job.sh"; base64 < job.sh; echo EOF
   echo "base64 -d <<'EOF' | bash /tmp/job.sh"; base64 < input.csv; echo EOF; } |
@@ -107,7 +109,7 @@ EOF
 
 ### Send a file of any size
 
-A command holds up to ${maxCommandSize} (${maxCommandBytes.toLocaleString("en-US")} bytes), so larger files go in parts. This copies \`app.tgz\` to \`/tmp/app.tgz\`. The two hashes must match. If they differ, run all of it again:
+A command holds up to ${maxCommandSize} (${maxCommandBytes.toLocaleString("en-US")} bytes), so larger files go in parts. This copies \`app.tgz\` to \`/tmp/app.tgz\`. The two checksums must match. If they differ, run all of it again:
 
 \`\`\`sh
 parts=$(mktemp -d)
@@ -116,8 +118,9 @@ curl -sS "$URL" -d 'rm -rf /tmp/app.parts; mkdir /tmp/app.parts'
 for part in "$parts"/*; do
   { echo "base64 -d <<'EOF' > /tmp/app.parts/\${part##*/}"; base64 < "$part"; echo EOF; } | curl -fsS --retry 3 "$URL" --data-binary @- || break
 done
-sha256sum app.tgz
-curl -sS "$URL" -d 'cat /tmp/app.parts/* > /tmp/app.tgz; rm -r /tmp/app.parts; sha256sum /tmp/app.tgz'
+rm -r "$parts"
+cksum app.tgz
+curl -sS "$URL" -d 'cat /tmp/app.parts/* > /tmp/app.tgz; rm -r /tmp/app.parts; cksum /tmp/app.tgz'
 \`\`\`
 
 \`--retry\` waits a minute when you reach the limit of 300 requests a minute, so expect about 5 MB a minute. For a much larger file, have the machine download it from a link.
@@ -126,13 +129,15 @@ For a folder, send \`tar -czf app.tgz folder\` and unpack it with \`tar -xpzf /t
 
 ### Fetch a file, or large output (over ${maxOutputSize})
 
-Files up to ${maxOutputSize} (${maxResultBytes.toLocaleString("en-US")} bytes): \`curl -sS "$URL" -d 'cat /path/file' -o file\`. For more, save the output to a file on the machine, then fetch it in parts. The two hashes must match:
+Files up to ${maxOutputSize} (${maxResultBytes.toLocaleString("en-US")} bytes): \`curl -fsS "$URL" -d 'cat /path/file' -o file -w 'exit %header{x-exit-code}\\n'\`. Anything but \`exit 0\` means \`file\` holds an error message.
+
+For more, save the output to a file on the machine, then fetch it in parts. If making it takes over ${defaultCommandTimeoutSeconds} seconds, do that part as a long job. The exit code must be 0 and the two checksums must match:
 
 \`\`\`sh
-curl -sS "$URL" -d './export > /tmp/out 2> /tmp/out.err; echo "exit $?"; wc -c < /tmp/out; sha256sum < /tmp/out'
+curl -sS "$URL" -d './export > /tmp/out 2> /tmp/out.err; echo "exit $?"; cksum < /tmp/out'
 n=0; : > out
 while curl -fsS --retry 3 "$URL" -d "dd if=/tmp/out bs=1000000 skip=$n count=1 2>/dev/null" -o part && [ -s part ]; do cat part >> out; n=$((n+1)); done
-sha256sum out
+cksum < out
 \`\`\`
 
 ### Call it from Python
@@ -159,6 +164,7 @@ EOF
 
 - The exit code is the one from the last script or program, or from \`exit 3\`. A cmdlet that fails writes to stderr but leaves the exit code at 0. An error that stops the script gives 1.
 - stderr holds the errors. stdout holds everything else, warnings included.
+- Output is text. To fetch a binary file, send \`[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\\path\\file'))\` and decode the answer with \`base64 -d\`.
 - At the time limit you get exit code 124 without the output so far.
 
 ## Is the machine still there?
