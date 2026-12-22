@@ -1,8 +1,6 @@
-import { defaultCommandTimeoutSeconds, resultAttempts } from "../shared/config";
+import { defaultCommandTimeoutSeconds, resultRetrySeconds } from "../shared/config";
 import { quoteShell } from "../shared/strings";
 import { scriptUsage } from "../site/pages";
-
-const curlHttpError = 22;
 
 export function shellAgentScript(baseUrl: string): string {
   return `#!/bin/sh
@@ -138,13 +136,14 @@ while true; do
   exit_code=$?
   stdout_bytes=$(wc -c < "$stdout_file")
   cat "$stdout_file" "$stderr_file" > "$body_file"
-  attempt=0
-  while [ "$attempt" -lt ${resultAttempts} ]; do
-    attempt=$((attempt + 1))
-    curl -fsS --connect-timeout 5 --max-time 30 -X POST -H "X-Stdout-Bytes: $stdout_bytes" --data-binary "@$body_file" "$BASE_URL/$CODE/result/$command_id?exit=$exit_code" >/dev/null
-    case $? in
-      0 | ${curlHttpError}) break ;;
+  retry_until=$(($(date +%s) + ${resultRetrySeconds}))
+  while true; do
+    result_status=$(curl -sS --connect-timeout 5 --max-time 30 -o /dev/null -w "%{http_code}" -X POST -H "X-Stdout-Bytes: $stdout_bytes" --data-binary "@$body_file" "$BASE_URL/$CODE/result/$command_id?exit=$exit_code")
+    case "$result_status" in
+      000 | 5??) ;;
+      *) break ;;
     esac
+    [ "$(date +%s)" -lt "$retry_until" ] || break
     sleep 1
   done
   rm -f "$headers_file" "$body_file" "$stdout_file" "$stderr_file"

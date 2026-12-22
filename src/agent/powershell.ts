@@ -1,4 +1,4 @@
-import { defaultCommandTimeoutSeconds, resultAttempts } from "../shared/config";
+import { defaultCommandTimeoutSeconds, resultRetrySeconds } from "../shared/config";
 import { quotePowerShell } from "../shared/strings";
 import { scriptUsage } from "../site/pages";
 
@@ -183,14 +183,16 @@ try {
       $Stdout.CopyTo($ResultBody, 0)
       $Stderr.CopyTo($ResultBody, $Stdout.Length)
     }
-    foreach ($Attempt in 1..${resultAttempts}) {
+    $RetryUntil = (Get-Date).AddSeconds(${resultRetrySeconds})
+    do {
       try {
-        Invoke-AgentRequest -Method Post -Path "/$Code/result/\${CommandId}?exit=$([int]$Result.ExitCode)" -Body $ResultBody -ContentType "application/octet-stream" -Headers @{ "X-Stdout-Bytes" = [string]$Stdout.Length } | Out-Null
-        break
+        $ResultResponse = Invoke-AgentRequest -Method Post -Path "/$Code/result/\${CommandId}?exit=$([int]$Result.ExitCode)" -Body $ResultBody -ContentType "application/octet-stream" -Headers @{ "X-Stdout-Bytes" = [string]$Stdout.Length }
+        $Sent = $ResultResponse.StatusCode -lt 500
       } catch {
-        Start-Sleep -Seconds 1
+        $Sent = $false
       }
-    }
+      if (!$Sent) { Start-Sleep -Seconds 1 }
+    } until ($Sent -or (Get-Date) -ge $RetryUntil)
   }
 } finally {
   Stop-Session
