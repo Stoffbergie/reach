@@ -52,7 +52,7 @@ The code is the only key. Treat it like a password.
 ## How commands run
 
 - Each command starts a fresh shell. The directory and variables do not carry over, so set them every time: \`-d '. ./env.sh && ./build'\` with \`?cwd=/srv/app\` on the URL. If that directory does not exist, the command does not run: you get exit code 1 and \`Working directory does not exist\` on stderr.
-- Commands run in \`sh\`, or in PowerShell when the session status says \`"shell":"powershell"\`. A \`#!/bin/bash\` line at the top of the text you send is ignored: see "Run a bash script". Scripts already on the machine run as usual.
+- Commands run in \`sh\`, or in PowerShell when the session status says \`"shell":"powershell"\`. In many \`sh\` shells \`command -v a b\` looks up only \`a\`, so check for tools one at a time. A \`#!/bin/bash\` line at the top of the text you send is ignored: see "Run a bash script". Scripts already on the machine run as usual.
 - Commands run one at a time. When the order matters, wait for each answer before you send the next: commands sent together can run in any order. To do anything else while a long command runs, start the long one in the background: see "Run a long job".
 - Commands have no stdin. Anything that prompts gets end of file: see "Send quotes safely, or answer a program that asks questions".
 - The time limit is ${defaultCommandTimeoutSeconds} seconds. Set 1 to ${maxCommandTimeoutSeconds} with \`?timeout=${maxCommandTimeoutSeconds}\`. At the limit, the command and everything it started in the foreground is killed. You still get the output so far, with exit code 124. Let your own HTTP client wait at least 120 seconds, because a command may first wait for an earlier one.
