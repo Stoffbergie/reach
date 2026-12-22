@@ -129,7 +129,7 @@ For a folder, send \`tar -czf app.tgz folder\` and unpack it with \`tar -xpzf /t
 
 ### Fetch a file, or large output (over ${maxOutputSize})
 
-Files up to ${maxOutputSize} (${maxResultBytes.toLocaleString("en-US")} bytes): \`curl -fsS "$URL" -d 'cat /path/file' -o file -w 'exit %header{x-exit-code}\\n'\`. Anything but \`exit 0\` means \`file\` holds an error message.
+Files up to ${maxOutputSize} (${maxResultBytes.toLocaleString("en-US")} bytes): \`curl -fsS -D - "$URL" -d 'cat /path/file' -o file | grep -i x-exit-code\`. Anything but \`x-exit-code: 0\` means it failed and \`file\` is not your file.
 
 For more, save the output to a file on the machine, then fetch it in parts. If making it takes over ${defaultCommandTimeoutSeconds} seconds, do that part as a long job. The exit code must be 0 and the two checksums must match:
 
@@ -164,7 +164,7 @@ EOF
 
 - The exit code is the one from the last script or program, or from \`exit 3\`. A cmdlet that fails writes to stderr but leaves the exit code at 0. An error that stops the script gives 1.
 - stderr holds the errors. stdout holds everything else, warnings included.
-- Output is text. To fetch a binary file, send \`[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\\path\\file'))\` and decode the answer with \`base64 -d\`.
+- Output is text. To fetch a binary file up to 750 KB, send \`[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\\path\\file'))\` without the JSON header and pipe the answer through \`tr -d '\\r' | base64 -d > file\`.
 - At the time limit you get exit code 124 without the output so far.
 
 ## Is the machine still there?
