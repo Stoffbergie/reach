@@ -60,7 +60,7 @@ function usage(origin: string): Section[] {
         [
           `curl ${origin}/<code> --data-binary @deploy.sh`,
           "Run a script file",
-          "Sends the file as one command. It runs in sh, without stdin. For a bash script, or a script that reads input, use the recipe in the guide. --data-binary keeps newlines, which -d strips. For a command with quotes in it, sent from sh or bash: end the line with --data-binary @- <<'EOF', write the command on the next lines, then EOF on a line of its own."
+          "Sends the file as one command. It runs in sh, or in PowerShell on a PowerShell machine, without stdin. For a bash script, or a script that reads input, use the recipe in the guide. --data-binary keeps newlines, which -d strips. For a command with quotes in it, sent from sh or bash: end the line with --data-binary @- <<'EOF', write the command on the next lines, then EOF on a line of its own."
         ],
         [`curl ${origin}/<code> -H 'Accept: application/json' -d 'npm test'`, "Get JSON back", 'Returns {"exitCode": 0, "stdout": "...", "stderr": "..."} with stdout and stderr kept apart.'],
         [
