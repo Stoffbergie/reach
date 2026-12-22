@@ -140,7 +140,7 @@ while true; do
   while true; do
     result_status=$(curl -sS --connect-timeout 5 --max-time 30 -o /dev/null -w "%{http_code}" -X POST -H "X-Stdout-Bytes: $stdout_bytes" --data-binary "@$body_file" "$BASE_URL/$CODE/result/$command_id?exit=$exit_code")
     case "$result_status" in
-      000 | 5??) ;;
+      "" | 000 | 5??) ;;
       *) break ;;
     esac
     [ "$(date +%s)" -lt "$retry_until" ] || break
