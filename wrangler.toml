@@ -34,6 +34,10 @@ crons = []
 name = "COMMAND_BRIDGES"
 class_name = "CommandBridge"
 
+[durable_objects.code_update_strategy]
+mode = "deferred"
+max_delay = 7200
+
 [[migrations]]
 tag = "v1-command-bridge"
 new_sqlite_classes = ["CommandBridge"]
