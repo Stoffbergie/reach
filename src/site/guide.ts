@@ -62,7 +62,7 @@ The code is the only key. Treat it like a password.
 
 ## Recipes
 
-These use \`URL=${origin}/<code>\`.
+These use \`URL=${origin}/<code>\`. The shell recipes need only tools that come with macOS and Linux, including \`base64\` and \`cksum\`.
 
 ### Run a long job (over ${maxCommandTimeoutSeconds} seconds), or watch a job while it runs
 
