@@ -147,10 +147,11 @@ Write-Host "Session: $Code ($Clipboard)"
 Write-Host "Stop anytime: Ctrl+C"
 
 try { [Console]::TreatControlCAsInput = $false } catch {}
+$CommandId = ""
 try {
   while ($true) {
     try {
-      $Response = Invoke-AgentRequest -Method Get -Path "/$Code/next"
+      $Response = Invoke-AgentRequest -Method Get -Path "/$Code/next?last=$CommandId"
     } catch {
       Start-Sleep -Seconds 1
       continue

@@ -106,10 +106,11 @@ printf 'Session: %s (%s)\\nStop anytime: Ctrl+C\\n' "$CODE" "$CLIPBOARD"
 trap 'exit 0' INT TERM
 trap cleanup EXIT
 
+command_id=
 while true; do
   headers_file=$(mktemp)
   body_file=$(mktemp)
-  status_code=$(curl -sS --connect-timeout 5 --max-time 35 -D "$headers_file" -o "$body_file" -w "%{http_code}" "$BASE_URL/$CODE/next" || printf '000')
+  status_code=$(curl -sS --connect-timeout 5 --max-time 35 -D "$headers_file" -o "$body_file" -w "%{http_code}" "$BASE_URL/$CODE/next?last=$command_id" || printf '000')
   if [ "$status_code" = "204" ]; then
     rm -f "$headers_file" "$body_file"
     continue

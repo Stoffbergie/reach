@@ -115,7 +115,7 @@ app.get("/:code/next", async (c) => {
   if (signal.aborted) return new Response(null, { status: 204 });
   const pollId = crypto.randomUUID();
   signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.abandonPoll(pollId)));
-  const command = await guard.bridge.next(pollId);
+  const command = await guard.bridge.next(pollId, c.req.query("last"));
   if (!command) return new Response(null, { status: 204 });
 
   const headers: Record<string, string> = {

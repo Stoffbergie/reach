@@ -46,6 +46,7 @@ export class CommandBridge extends DurableObject<Env> {
   private pending = new Map<string, Pending>();
   private pollers: Poller[] = [];
   private agentDueBy = 0;
+  private delivered: Command | null = null;
 
   async create(code: string, agent: Agent): Promise<boolean> {
     if (await this.session()) return false;
@@ -81,8 +82,14 @@ export class CommandBridge extends DurableObject<Env> {
     });
   }
 
-  async next(pollId: string): Promise<Command | null> {
+  async next(pollId: string, lastReceivedId?: string): Promise<Command | null> {
     if (!(await this.active())) return null;
+    this.releasePollers();
+    const lost = this.lostDelivery(lastReceivedId);
+    if (lost) {
+      this.expectAgentWithin(lost.timeout * 1000 + resultGraceMs);
+      return lost;
+    }
     const queued = this.queue.shift();
     if (queued) return this.deliver(queued);
     return new Promise((resolve) => {
@@ -158,7 +165,14 @@ export class CommandBridge extends DurableObject<Env> {
     poller.resolve(this.deliver(command));
   }
 
+  /** A command is sent again only when the agent says it never received it, so it cannot run twice. */
+  private lostDelivery(lastReceivedId?: string): Command | null {
+    if (lastReceivedId === undefined || !this.delivered) return null;
+    return this.pending.has(this.delivered.id) && this.delivered.id !== lastReceivedId ? this.delivered : null;
+  }
+
   private deliver(command: Command): Command {
+    this.delivered = command;
     this.expectAgentWithin(command.timeout * 1000 + resultGraceMs);
     const pending = this.pending.get(command.id);
     if (pending) {
@@ -181,13 +195,18 @@ export class CommandBridge extends DurableObject<Env> {
     pending.resolve(outcome);
   }
 
-  private cancelAll(): void {
-    this.queue = [];
-    for (const commandId of this.pending.keys()) this.finish(commandId, { kind: "ended" });
+  /** The agent polls once at a time, so an older poll that still waits is dead and must not be given a command. */
+  private releasePollers(): void {
     for (const poller of this.pollers) {
       clearTimeout(poller.timer);
       poller.resolve(null);
     }
     this.pollers = [];
+  }
+
+  private cancelAll(): void {
+    this.queue = [];
+    for (const commandId of this.pending.keys()) this.finish(commandId, { kind: "ended" });
+    this.releasePollers();
   }
 }
