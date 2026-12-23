@@ -22,7 +22,7 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "hono": "^4.13.23"
+    "hono": "^4.13.26"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.1",
