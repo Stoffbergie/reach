@@ -6,3 +6,5 @@ export const maxCommandTimeoutSeconds = 50;
 export const maxCommandWaitMs = 55_000;
 export const nextWaitMs = 25_000;
 export const resultGraceMs = 5_000;
+export const agentReturnMs = 15_000;
+export const pickupCheckMs = 5_000;

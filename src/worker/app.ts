@@ -7,7 +7,7 @@ import { maxCommandBytes, maxResultBytes } from "../shared/config";
 import { base64Encode, randomSessionCode } from "../shared/crypto";
 import { BadRequestError, cleanString, normalizeTimeout, PayloadTooLargeError, readLimitedBytes, textResponse } from "../shared/http";
 import { logInfo } from "../shared/log";
-import { homePage, notFoundPage } from "../site/pages";
+import { homePage, notFoundPage, startCommands } from "../site/pages";
 import type { CommandBridge, Session } from "./durable-objects/command-bridge";
 import type { Env } from "./env";
 
@@ -87,7 +87,10 @@ app.post("/:code", async (c) => {
   if (input.command.byteLength === 0) return textResponse("Command is required\n", 400);
 
   const outcome = await guard.bridge.run(input);
-  if (outcome.kind === "timeout") return textResponse("Timed out waiting for command result\n", 504);
+  if (outcome.kind === "disconnected") return textResponse(`The machine is not connected, so the command did not run. ${reconnectHint(c, guard.session)}\n`, 503);
+  if (outcome.kind === "busy") return textResponse("The machine is still busy with an earlier command, so this one did not run. Commands run one at a time. Try again.\n", 503);
+  if (outcome.kind === "timeout")
+    return textResponse(`The command was sent to the machine but no result came back in time. It may have run, so check before running it again. ${reconnectHint(c, guard.session)}\n`, 504);
   if (outcome.kind === "ended") return textResponse("Session ended\n", 410);
   if (outcome.kind === "oversized") return textResponse(`Command output exceeds ${maxResultBytes} bytes\n`, 413);
 
@@ -108,7 +111,11 @@ app.get("/:code/next", async (c) => {
   const guard = await requireSession(c);
   if ("response" in guard) return guard.response;
 
-  const command = await guard.bridge.next();
+  const { signal } = c.req.raw;
+  if (signal.aborted) return new Response(null, { status: 204 });
+  const pollId = crypto.randomUUID();
+  signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.abandonPoll(pollId)));
+  const command = await guard.bridge.next(pollId);
   if (!command) return new Response(null, { status: 204 });
 
   const headers: Record<string, string> = {
@@ -158,6 +165,11 @@ async function requireSession(c: AppContext, options: { allowEnded?: boolean; in
   const ended = Boolean(session.endedAt) || Date.now() >= session.expiresAt;
   if (ended && !options.allowEnded) return { response: textResponse("Session ended\n", 410) };
   return { session, bridge };
+}
+
+function reconnectHint(c: AppContext, session: Session): string {
+  const { sh, powershell } = startCommands(new URL(c.req.url).origin);
+  return `To reconnect, run this on the machine and use the new code it prints: ${session.shell === "powershell" ? powershell : sh}`;
 }
 
 function lookupLimitKey(address: string): string {
