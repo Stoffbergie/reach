@@ -1,14 +1,14 @@
 import { strict as assert } from "node:assert";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
-import { baseUrl, createSession, end, postResult, sessionCodePattern, startShellAgent, takeCommand, testAddress, type JsonOutput } from "../helpers/reach";
+import { baseUrl, createSession, end, postResult, sessionCodePattern, startShellAgent, takeCommand, type JsonOutput } from "../helpers/reach";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const command = fc.string({ minLength: 1, maxLength: 30 }).filter((value) => value.trim() !== "");
 
 function lookup(path: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<Response> {
-  return fetch(`${baseUrl}${path}`, { ...init, headers: { ...testAddress(), ...init.headers } });
+  return fetch(`${baseUrl}${path}`, init);
 }
 
 test("session codes are 8 characters from the unambiguous alphabet and differ across live sessions", async () => {
