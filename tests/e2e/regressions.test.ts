@@ -6,22 +6,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
-import {
-  baseUrl,
-  createSession,
-  end,
-  findCommand,
-  postResult,
-  send,
-  sleep,
-  startAgent,
-  startPowerShellAgent,
-  startShellAgent,
-  takeCommand,
-  testAddress,
-  type Agent,
-  type JsonOutput
-} from "../helpers/reach";
+import { baseUrl, createSession, end, findCommand, postResult, send, sleep, startAgent, startPowerShellAgent, startShellAgent, takeCommand, type Agent, type JsonOutput } from "../helpers/reach";
 
 const posix = Boolean(findCommand("sh") && findCommand("curl"));
 const powerShell = findCommand(process.platform === "win32" ? ["pwsh", "powershell.exe"] : ["pwsh"]);
@@ -39,7 +24,7 @@ test("JSON bodies without a command are refused with 400, never a 5xx", async ()
     });
     await fc.assert(
       fc.asyncProperty(fc.oneof(fc.constant(null), withoutCommand), async (payload) => {
-        const response = await fetch(`${baseUrl}/${code}`, { method: "POST", headers: { ...testAddress(), "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const response = await fetch(`${baseUrl}/${code}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         assert.equal(response.status, 400, `${JSON.stringify(payload)} -> ${await response.text()}`);
       }),
       { numRuns: 50 }
@@ -54,7 +39,7 @@ test("output over the limit is refused at once and output up to it arrives whole
   try {
     await fc.assert(
       fc.asyncProperty(fc.integer({ min: maxResultBytes - 64, max: maxResultBytes + 64 }), fc.integer({ min: 0, max: 64 }), async (stdoutBytes, stderrBytes) => {
-        const sent = fetch(`${baseUrl}/${code}?timeout=1`, { method: "POST", headers: testAddress(), body: "produce output" });
+        const sent = fetch(`${baseUrl}/${code}?timeout=1`, { method: "POST", body: "produce output" });
         const command = await takeCommand(code);
         const startedAt = performance.now();
         await postResult(code, command.id, { exitCode: 0, stdout: new Uint8Array(stdoutBytes).fill(0x61), stderr: new Uint8Array(stderrBytes).fill(0x62) });
@@ -177,7 +162,7 @@ test.skipIf(!powerShell)(
     try {
       await fc.assert(
         fc.asyncProperty(notableExitCodes, plainWord, async (exitCode, word) => {
-          const response = await fetch(`${baseUrl}/${agent.code}`, { method: "POST", headers: { ...testAddress(), Accept: "application/json" }, body: `Write-Output ${word}; exit ${exitCode}` });
+          const response = await fetch(`${baseUrl}/${agent.code}`, { method: "POST", headers: { Accept: "application/json" }, body: `Write-Output ${word}; exit ${exitCode}` });
           assert.equal(response.status, 200);
           const output = (await response.json()) as JsonOutput;
           assert.equal(output.exitCode, exitCode, agent.output());
