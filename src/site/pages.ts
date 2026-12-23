@@ -47,7 +47,7 @@ function usage(origin: string): Section[] {
         [
           `curl ${origin}/<code> -d pwd`,
           "Run a command",
-          'Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. A command that runs out of time returns exit code 124 with "Command timed out after N seconds" on stderr. Use --data-raw if the command starts with @.'
+          'Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. A command that runs out of time returns exit code 124 with "Command timed out after N seconds" on stderr. Use --data-raw if the command starts with @. Commands run one at a time. Sent together they can run in any order, so wait for each answer when the order matters.'
         ],
         [`curl ${origin}/<code>`, "Check the session", "Returns JSON with code, shell (sh or powershell), platform, connected and expiresAt. Check shell before choosing command syntax."],
         [`curl -X DELETE ${origin}/<code>`, "End the session", "The agent exits. Sessions also end on their own after 2 hours."]
@@ -57,7 +57,11 @@ function usage(origin: string): Section[] {
       title: "More",
       rows: [
         [`curl '${origin}/<code>?cwd=/tmp&timeout=10' -d ls`, "cwd and timeout", "Run in a working directory. The timeout is 1 to 50 seconds and defaults to 30."],
-        [`curl ${origin}/<code> --data-binary @deploy.sh`, "Run a script file", "Sends the file as one command. --data-binary keeps newlines, which -d strips."],
+        [
+          `curl ${origin}/<code> --data-binary @deploy.sh`,
+          "Run a script file",
+          "Sends the file as one command. It runs in sh, or in PowerShell on a PowerShell machine, without stdin. For a bash script, or a script that reads input, use the recipe in the guide. --data-binary keeps newlines, which -d strips. For a command with quotes in it, sent from sh or bash: use --data-binary @- <<'EOF' in place of --data-binary @deploy.sh, write the command on the next lines, then EOF on a line of its own."
+        ],
         [`curl ${origin}/<code> -H 'Accept: application/json' -d 'npm test'`, "Get JSON back", 'Returns {"exitCode": 0, "stdout": "...", "stderr": "..."} with stdout and stderr kept apart.'],
         [
           `curl ${origin}/<code> -H 'Content-Type: application/json' -d '{"command":"ls","cwd":"/tmp","timeout":10}'`,
@@ -69,11 +73,13 @@ function usage(origin: string): Section[] {
   ];
 }
 
+const RECIPES = '"Run a long job", "Send quotes safely", "Run a bash script", "Send a file", "Fetch a file, or large output", "Call it from Python", "Work with a PowerShell machine".';
+
 const LIMITS =
-  "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
+  "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown or expired session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
 
 export function scriptUsage(origin: string, comment: string): string {
-  const lines = [`reach: ${TAGLINE}`, ""];
+  const lines = [`reach: ${TAGLINE}`, "", `Full guide: ${origin}/llms.txt`, `Its recipes: ${RECIPES}`, ""];
   for (const section of usage(origin)) {
     lines.push(section.title.toUpperCase());
     for (const [command, , description] of section.rows) lines.push(`  ${command}`, `      ${description}`);
@@ -93,7 +99,7 @@ export function homePage(origin: string): string {
     `<h1>${TAGLINE}</h1>
 ${sections.slice(0, 2).join("")}
 <details><summary>More options</summary>${sections.slice(2).join("")}<p>${escapeHtml(LIMITS)}</p></details>
-<footer><p><a href="${SOURCE_URL}">Source</a></p></footer>
+<footer><p><a href="/llms.txt">Guide for AI agents</a> · <a href="${SOURCE_URL}">Source</a></p></footer>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "reach", url: `${origin}/`, description: TAGLINE })}</script>`,
     {
       description: TAGLINE,
@@ -141,6 +147,7 @@ function layout(title: string, body: string, metadata: { description: string; ur
 <meta name="description" content="${escapeHtml(metadata.description)}">
 <meta name="robots" content="${metadata.index ? "index, follow" : "noindex, nofollow"}">
 ${social}
+<link rel="alternate" type="text/markdown" href="/llms.txt">
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>${STYLE}</style>

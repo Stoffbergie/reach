@@ -5,7 +5,7 @@ Contract notes for this repo:
 - The sender API is `POST /<code>` to run, `GET /<code>` for status and `DELETE /<code>` to end. Raw bodies stay raw; JSON is only parsed with `Content-Type: application/json`. A command that ran returns 200 with its exit code, never a 5xx. `Accept: application/json` returns `exitCode`, `stdout` and `stderr`.
 - The 8-character code is the only key. Every code lookup counts against 300 requests a minute per IPv4 address or IPv6 /64. Never log codes.
 - The Durable Object stores the session, queues commands in order and deletes itself with an alarm when the session expires.
-- `src/site/guide.ts` is the guide for agents, served at `/llms.txt`, `/SKILL.md` and `GET /` with `Accept: text/markdown`. Its recipes must run exactly as written.
+- `src/site/guide.ts` is the guide for agents, served at `/llms.txt`, `/SKILL.md` and `GET /` with `Accept: text/markdown`. Its recipes must run exactly as written. `RECIPES` in `src/site/pages.ts` names their headings in the script header, so change both together.
 - The usage rows in `src/site/pages.ts` are the documentation: the homepage, its hidden descriptions for agents, and the comment header of both agent scripts come from them. Change behaviour and usage together.
 - Pages are monospace, monotone and framework-free, with system fonts only, matching keep.stoff.dev.
 - Tests are end-to-end in `tests/e2e` against the real Worker with real agents. Cover user workflows, not internals.
