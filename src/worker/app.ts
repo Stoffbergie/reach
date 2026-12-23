@@ -7,6 +7,7 @@ import { maxCommandBytes, maxResultBytes } from "../shared/config";
 import { base64Encode, randomSessionCode } from "../shared/crypto";
 import { BadRequestError, cleanString, normalizeTimeout, PayloadTooLargeError, readLimitedBytes, textResponse } from "../shared/http";
 import { logInfo } from "../shared/log";
+import { guide } from "../site/guide";
 import { homePage, notFoundPage, startCommands } from "../site/pages";
 import type { CommandBridge, Session } from "./durable-objects/command-bridge";
 import type { Env } from "./env";
@@ -36,10 +37,15 @@ app.use("*", async (c, next) => {
 
 app.get("/", (c) => {
   const baseUrl = new URL(c.req.url).origin;
+  if (wantsMarkdown(c.req.raw.headers)) return guideResponse(baseUrl);
   if (wantsHtml(c.req.raw.headers)) return c.html(homePage(baseUrl));
   if (wantsPowerShell(c.req.raw.headers)) return textResponse(powerShellAgentScript(baseUrl));
   return textResponse(shellAgentScript(baseUrl), 200, { "Content-Type": "text/x-shellscript; charset=utf-8" });
 });
+
+app.get("/llms.txt", (c) => guideResponse(new URL(c.req.url).origin));
+
+app.get("/SKILL.md", (c) => guideResponse(new URL(c.req.url).origin));
 
 app.get("/robots.txt", (c) => textResponse(`User-agent: *\nAllow: /\nSitemap: ${new URL(c.req.url).origin}/sitemap.xml\n`));
 
@@ -157,7 +163,7 @@ async function requireSession(c: AppContext, options: { allowEnded?: boolean; in
   }
 
   const code = (c.req.param("code") ?? "").toLowerCase();
-  if (!sessionCodePattern.test(code)) return { response: textResponse("Session not found\n", 404) };
+  if (!sessionCodePattern.test(code)) return { response: textResponse(`Not a session code. Codes are 8 letters and digits. Guide: ${new URL(c.req.url).origin}/llms.txt\n`, 404) };
 
   const bridge = c.env.COMMAND_BRIDGES.getByName(code);
   const session = options.includeConnectionStatus ? await bridge.sessionStatus() : await bridge.session();
@@ -222,6 +228,17 @@ function trimWhitespaceBytes(bytes: Uint8Array): Uint8Array {
   while (start < end && whitespace.has(bytes[start])) start += 1;
   while (end > start && whitespace.has(bytes[end - 1])) end -= 1;
   return bytes.subarray(start, end);
+}
+
+function guideResponse(origin: string): Response {
+  return textResponse(guide(origin), 200, { "Content-Type": "text/markdown; charset=utf-8" });
+}
+
+function wantsMarkdown(headers: Headers): boolean {
+  const accept = headers.get("accept") ?? "";
+  const markdownAt = accept.indexOf("text/markdown");
+  const htmlAt = accept.indexOf("text/html");
+  return markdownAt !== -1 && (htmlAt === -1 || markdownAt < htmlAt);
 }
 
 function wantsHtml(headers: Headers): boolean {

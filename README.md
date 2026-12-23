@@ -37,7 +37,7 @@ Linux 6.8.0-45-generic
 - **Nothing to install.** The agent is plain POSIX sh or PowerShell, piped straight from curl.
 - **Outbound only.** The target only makes HTTPS requests, so it works behind NAT and firewalls that block inbound traffic.
 - **Text for people, JSON for machines.** Plain output by default. Ask for JSON to get the exit code, stdout and stderr separately.
-- **Safe to run in parallel.** Commands queue in order and every result goes back to the request that sent it.
+- **Safe to run in parallel.** Commands run one at a time and every result goes back to the request that sent it. When the order matters, wait for each answer.
 - **Gone when you're done.** Ctrl+C or `DELETE` ends the session. Sessions expire after 2 hours and delete themselves.
 - **No command history on the relay.** Commands and output pass through the service's memory only; it stores session details. Agents use local temporary files.
 
@@ -92,14 +92,14 @@ Errors are plain text with a status code:
 | Status | Meaning                                                      |
 | ------ | ------------------------------------------------------------ |
 | 400    | Empty command or invalid JSON                                |
-| 404    | Unknown session                                              |
+| 404    | Unknown or expired session                                   |
 | 410    | Session ended                                                |
 | 413    | Command over 64 KB or output over 1 MB                       |
 | 429    | More than 300 lookups a minute from your IP or IPv6 /64      |
 | 503    | Machine not connected or still busy; the command did not run |
 | 504    | No result in time; the command may have run                  |
 
-Check `shell` in the session status before choosing command syntax. The homepage and the top of each agent script carry the full usage, so `curl https://reach.stoff.dev` explains itself.
+Check `shell` in the session status before choosing command syntax. The top of each agent script carries the usage, so `curl https://reach.stoff.dev` explains itself. The full guide is at [`/llms.txt`](https://reach.stoff.dev/llms.txt) and `/SKILL.md`: recipes for long jobs, files, large output and PowerShell, and what every error means.
 
 </details>
 
