@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
-import { baseUrl, createSession, end, postResult, takeCommand, testAddress } from "../helpers/reach";
+import { baseUrl, createSession, end, postResult, takeCommand } from "../helpers/reach";
 
 const exitCodes = fc.oneof(fc.constantFrom(0, 1, 2, 124, 126, 127, 128, 137, 143, 255), fc.integer({ min: 0, max: 255 }));
 
@@ -10,7 +10,7 @@ test("output bytes and exit codes come back exactly as the agent produced them",
   try {
     await fc.assert(
       fc.asyncProperty(fc.uint8Array({ maxLength: 64 }), fc.uint8Array({ maxLength: 64 }), exitCodes, async (stdout, stderr, exitCode) => {
-        const sent = fetch(`${baseUrl}/${code}`, { method: "POST", headers: testAddress(), body: "run" });
+        const sent = fetch(`${baseUrl}/${code}`, { method: "POST", body: "run" });
         const command = await takeCommand(code);
         await postResult(code, command.id, { exitCode, stdout, stderr });
         const response = await sent;
@@ -29,7 +29,7 @@ test("JSON output keeps stdout, stderr and the exit code apart", async () => {
   try {
     await fc.assert(
       fc.asyncProperty(fc.string({ unit: "binary", maxLength: 40 }), fc.string({ unit: "binary", maxLength: 40 }), exitCodes, async (stdout, stderr, exitCode) => {
-        const sent = fetch(`${baseUrl}/${code}`, { method: "POST", headers: { ...testAddress(), Accept: "application/json" }, body: "run" });
+        const sent = fetch(`${baseUrl}/${code}`, { method: "POST", headers: { Accept: "application/json" }, body: "run" });
         const command = await takeCommand(code);
         await postResult(code, command.id, { exitCode, stdout: new TextEncoder().encode(stdout), stderr: new TextEncoder().encode(stderr) });
         assert.deepEqual(await (await sent).json(), { exitCode, stdout, stderr });

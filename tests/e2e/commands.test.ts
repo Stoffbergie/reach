@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
-import { baseUrl, createSession, end, postResult, takeCommand, testAddress } from "../helpers/reach";
+import { baseUrl, createSession, end, postResult, takeCommand } from "../helpers/reach";
 
 const asciiWhitespace = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20];
 
@@ -22,7 +22,7 @@ function expectedCommand(body: Uint8Array): Uint8Array {
 }
 
 async function deliver(code: string, body: BodyInit, headers: Record<string, string> = {}): Promise<Uint8Array> {
-  const sent = fetch(`${baseUrl}/${code}`, { method: "POST", headers: { ...testAddress(), ...headers }, body });
+  const sent = fetch(`${baseUrl}/${code}`, { method: "POST", headers, body });
   const command = await takeCommand(code);
   await postResult(code, command.id, { exitCode: 0, stdout: new Uint8Array(), stderr: new Uint8Array() });
   assert.equal((await sent).status, 200);
