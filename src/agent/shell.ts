@@ -50,7 +50,7 @@ cleanup() {
 }
 
 stop_command() {
-  descendants=$(ps -A -o pid= -o ppid= 2>/dev/null | awk -v root="$1" '{ parent[$1] = $2 } END { for (pid in parent) { ancestor = parent[pid]; while (ancestor > 1 && ancestor != root) ancestor = parent[ancestor]; if (ancestor == root) print pid } }')
+  descendants=$(ps -A -o pid= -o ppid= 2>/dev/null | awk -v root="$1" '{ pids[NR] = $1; parent[$1] = $2 } END { for (row = 1; row <= NR; row++) { pid = pids[row]; ancestor = parent[pid]; while (ancestor > 1 && ancestor != root) ancestor = parent[ancestor]; if (ancestor == root) print pid } }')
   kill "$1" 2>/dev/null || return 1
   [ -z "$descendants" ] || kill $descendants 2>/dev/null
   return 0
