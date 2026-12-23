@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { test } from "vite-plus/test";
-import { baseUrl, end, findCommand, sleep, startShellAgent, testAddress, type Agent, type JsonOutput } from "../helpers/reach";
+import { baseUrl, end, findCommand, sleep, startShellAgent, type Agent, type JsonOutput } from "../helpers/reach";
 
 const posix = Boolean(findCommand("sh") && findCommand("curl"));
 const busybox = findCommand("busybox");
@@ -14,7 +14,7 @@ const exitCodes = fc.oneof(fc.constantFrom(0, 1, 2, 124, 126, 127, 128, 137, 143
 const text = fc.stringMatching(/^[^\0']{0,40}$/u);
 
 async function run(agent: Agent, command: string, timeout: number): Promise<JsonOutput> {
-  const response = await fetch(`${baseUrl}/${agent.code}?timeout=${timeout}`, { method: "POST", headers: { ...testAddress(), Accept: "application/json" }, body: command });
+  const response = await fetch(`${baseUrl}/${agent.code}?timeout=${timeout}`, { method: "POST", headers: { Accept: "application/json" }, body: command });
   assert.equal(response.status, 200);
   return (await response.json()) as JsonOutput;
 }

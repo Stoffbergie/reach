@@ -94,16 +94,12 @@ export async function startAgent(command: string, args: string[], options: Spawn
 export async function send(code: string, command: string, options: SendOptions = {}): Promise<CommandResult> {
   const query = new URLSearchParams({ timeout: String(options.timeout ?? 10) });
   if (options.cwd) query.set("cwd", options.cwd);
-  const response = await fetch(`${baseUrl}/${code}?${query.toString()}`, { method: "POST", headers: testAddress(), body: command });
+  const response = await fetch(`${baseUrl}/${code}?${query.toString()}`, { method: "POST", body: command });
   return { status: response.status, text: await response.text(), headers: response.headers };
 }
 
 export async function end(code: string): Promise<Response> {
-  return fetch(`${baseUrl}/${code}`, { method: "DELETE", headers: testAddress() });
-}
-
-export function testAddress(): Record<string, string> {
-  return { "cf-connecting-ip": `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}` };
+  return fetch(`${baseUrl}/${code}`, { method: "DELETE" });
 }
 
 export function sleep(ms: number): Promise<void> {
@@ -133,7 +129,7 @@ export async function createSession(): Promise<string> {
 }
 
 export async function takeCommand(code: string): Promise<DeliveredCommand> {
-  const response = await fetch(`${baseUrl}/${code}/next`, { headers: testAddress() });
+  const response = await fetch(`${baseUrl}/${code}/next`);
   assert.equal(response.status, 200);
   return { id: response.headers.get("X-Command-Id") ?? "", body: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
 }
@@ -142,5 +138,5 @@ export async function postResult(code: string, commandId: string, reply: AgentRe
   const body = new Uint8Array(reply.stdout.byteLength + reply.stderr.byteLength);
   body.set(reply.stdout, 0);
   body.set(reply.stderr, reply.stdout.byteLength);
-  return fetch(`${baseUrl}/${code}/result/${commandId}?exit=${reply.exitCode}`, { method: "POST", headers: { ...testAddress(), "X-Stdout-Bytes": String(reply.stdout.byteLength) }, body });
+  return fetch(`${baseUrl}/${code}/result/${commandId}?exit=${reply.exitCode}`, { method: "POST", headers: { "X-Stdout-Bytes": String(reply.stdout.byteLength) }, body });
 }
