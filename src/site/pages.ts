@@ -66,7 +66,7 @@ function usage(origin: string): Section[] {
         [
           `curl ${origin}/<code> -H 'Content-Type: application/json' -d '{"command":"ls","cwd":"/tmp","timeout":10}'`,
           "Send JSON",
-          "Send the command, working directory and timeout as JSON instead of a raw body and query string. From Python, set your own User-Agent: the default one from urllib is refused with 403 error 1010."
+          "Send the command, working directory and timeout as JSON instead of a raw body and query string."
         ]
       ]
     }
