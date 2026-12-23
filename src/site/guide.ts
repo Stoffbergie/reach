@@ -143,12 +143,10 @@ cksum < out
 
 ### Call it from Python
 
-Set a User-Agent. The default one from \`urllib\` is refused with 403 error 1010.
-
 \`\`\`python
 import json, urllib.request
 body = json.dumps({"command": "ls -la", "cwd": "/tmp", "timeout": 10}).encode()
-headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "reach-client"}
+headers = {"Content-Type": "application/json", "Accept": "application/json"}
 print(json.load(urllib.request.urlopen(urllib.request.Request("${origin}/<code>", body, headers))))
 \`\`\`
 
@@ -184,10 +182,10 @@ EOF
 | --- | --- | --- |
 | 400 | Empty command, or invalid JSON | No |
 | 404 | No session with this code, or its ${sessionLength} ran out | No |
-| 410 | The session has ended | No, unless it was running when the session ended |
+| 410 | The session has ended | No, unless the machine had already started it |
 | 413 | The command is over ${maxCommandSize}, or stdout and stderr together are over ${maxOutputSize} | If it was the output, yes |
 | 429 | More than 300 requests a minute from your address | No |
 | 503 | The machine is not connected, or still busy with an earlier command | No, so it is safe to send again |
-| 504 | The command was sent to the machine but no result came back | Maybe, so check before sending again |
+| 504 | The command was sent to the machine but no result came back | Maybe, and it may still be running, so check before sending again |
 `;
 }
