@@ -99,7 +99,7 @@ curl -fsS --retry 300 --retry-delay 1 "$URL" -d 'echo connected'
 \`\`\`
 
 - Any command sent before the machine connects waits up to ${preparedHoldMinutes} minutes for it, then answers 503 without running. \`--retry\` sends it again. It also resends after a 504, when the command may have run, so use it only on a command that is safe to run twice.
-- To queue real work, put it after that line in the same background script, one curl per command. If you stop curl while a command waits, the command does not run.
+- To queue real work, add \`&&\` after that line and put one curl per command below it in the same background script. With \`&&\`, nothing more is sent if the wait fails, such as when the link expires. If you stop curl while a command waits, the command does not run.
 - \`shell\` and \`platform\` in the session status are empty until the machine connects. Check \`shell\` before you send anything that differs between sh and PowerShell.
 - The link works once, within ${preparedHours} hours. It contains the code, so send it privately. The ${sessionLength} of the session start when the machine connects.
 

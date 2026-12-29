@@ -111,7 +111,11 @@ app.post("/:code", async (c) => {
   if (input.command.byteLength === 0) return textResponse("Command is required\n", 400);
 
   const commandId = crypto.randomUUID();
-  if (guard.session.waiting) c.req.raw.signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.withdraw(commandId)));
+  if (guard.session.waiting) {
+    const { signal } = c.req.raw;
+    if (signal.aborted) return new Response(null, { status: 204 });
+    signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.withdraw(commandId)));
+  }
   const outcome = await guard.bridge.run({ id: commandId, ...input });
   if (outcome.kind === "waiting") return textResponse("Nobody has connected the machine yet, so the command did not run. Send it again to keep waiting.\n", 503);
   if (outcome.kind === "disconnected") return textResponse(`The machine is not connected, so the command did not run. ${reconnectHint(c, guard.session)}\n`, 503);
