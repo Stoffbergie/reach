@@ -1,9 +1,23 @@
-import { agentReturnMs, defaultCommandTimeoutSeconds, maxCommandBytes, maxCommandTimeoutSeconds, maxResultBytes, nextWaitMs, pickupCheckMs, resultGraceMs, sessionTtlMs } from "../shared/config";
+import {
+  agentReturnMs,
+  defaultCommandTimeoutSeconds,
+  maxCommandBytes,
+  maxCommandTimeoutSeconds,
+  maxResultBytes,
+  nextWaitMs,
+  pickupCheckMs,
+  preparedHoldMs,
+  preparedTtlMs,
+  resultGraceMs,
+  sessionTtlMs
+} from "../shared/config";
 import { startCommands } from "./pages";
 
 const maxCommandSize = `${maxCommandBytes / 1024} KB`;
 const maxOutputSize = `${maxResultBytes / 1024 / 1024} MB`;
 const sessionLength = `${sessionTtlMs / 3_600_000} hours`;
+const preparedHours = preparedTtlMs / 3_600_000;
+const preparedHoldMinutes = preparedHoldMs / 60_000;
 const lostNetworkSeconds = (nextWaitMs + agentReturnMs) / 1000;
 const pickupSeconds = pickupCheckMs / 1000;
 const resultGraceSeconds = resultGraceMs / 1000;
@@ -49,6 +63,8 @@ A small agent on the remote machine waits for commands. You send them with curl 
 
 The code is the only key. Treat it like a password.
 
+If the person is not at the machine yet, prepare the connection first: see "Connect the moment someone runs your line".
+
 ## How commands run
 
 - Each command starts a fresh shell. The directory and variables do not carry over, so set them every time: \`-d '. ./env.sh && ./build'\` with \`?cwd=/srv/app\` on the URL. If that directory does not exist, the command does not run: you get exit code 1 and \`Working directory does not exist\` on stderr.
@@ -63,6 +79,29 @@ The code is the only key. Treat it like a password.
 ## Recipes
 
 These use \`URL=${origin}/<code>\`. The shell recipes need only tools that come with macOS and Linux, including \`base64\` and \`cksum\`. "Run a bash script" also needs \`bash\`, which a small Linux such as Alpine does not have.
+
+### Connect the moment someone runs your line
+
+Use this when the person is not at the machine yet. They run one line and send nothing back.
+
+\`\`\`sh
+curl -sS -X POST ${origin}/prepare -H 'Accept: application/json'
+\`\`\`
+
+\`\`\`json
+{"code":"<code>","link":"${origin}/<code>/join","sh":"curl -sS ${origin}/<code>/join | sh","powershell":"irm ${origin}/<code>/join | iex"}
+\`\`\`
+
+Give your user \`sh\` (macOS and Linux) or \`powershell\` (Windows) to send on. If you do not know the system, give them \`link\`: in a browser it shows both lines. Then start this in the background. It finishes the moment the machine connects, which is your signal to carry on:
+
+\`\`\`sh
+curl -fsS --retry 300 --retry-delay 1 "$URL" -d 'echo connected'
+\`\`\`
+
+- Any command sent before the machine connects waits up to ${preparedHoldMinutes} minutes for it, then answers 503 without running. \`--retry\` sends it again. It also resends after a 504, when the command may have run, so use it only on a command that is safe to run twice.
+- To queue real work, put it after that line in the same background script, one curl per command. If you stop curl while a command waits, the command does not run.
+- \`shell\` and \`platform\` in the session status are empty until the machine connects. Check \`shell\` before you send anything that differs between sh and PowerShell.
+- The link works once, within ${preparedHours} hours. It contains the code, so send it privately. The ${sessionLength} of the session start when the machine connects.
 
 ### Run a long job (over ${maxCommandTimeoutSeconds} seconds), or watch a job while it runs
 
@@ -168,21 +207,23 @@ EOF
 
 ## Is the machine still there?
 
-\`curl -sS ${origin}/<code>\` returns \`{"code":...,"shell":"sh","platform":"Linux","connected":true,"expiresAt":...}\`.
+\`curl -sS ${origin}/<code>\` returns \`{"code":...,"shell":"sh","platform":"Linux","connected":true,"waiting":false,"expiresAt":...}\`.
 
-- \`"connected":false\`: the machine is off, restarted or lost its network. This shows within a second when the agent dies, and within ${lostNetworkSeconds} seconds when the power or network goes. While a command runs, it shows only ${resultGraceSeconds} seconds after that command's time limit.
+- \`"waiting":true\`: you prepared this session and nobody has run the line yet.
+- \`"connected":false\` with \`"waiting":false\`: the machine is off, restarted or lost its network. This shows within a second when the agent dies, and within ${lostNetworkSeconds} seconds when the power or network goes. While a command runs, it shows only ${resultGraceSeconds} seconds after that command's time limit.
 - A brief drop shows it too, so you can still send the command: reach waits ${pickupSeconds} seconds for the machine, then answers 503 without running it.
 - A restarted machine does not come back under the old code: someone runs the start line again and you use the new code.
 - 410: the session was ended, by you or with Ctrl+C on the machine. The code never works again.
-- 404: no such session. Its ${sessionLength} ran out, or the code has a typo.
+- 404: no such session. Its ${sessionLength} ran out, nobody used the prepared link within ${preparedHours} hours, or the code has a typo.
 
 ## Errors
 
 | Status | Meaning | Did the command run? |
 | --- | --- | --- |
 | 400 | Empty command, or invalid JSON | No |
-| 404 | No session with this code, or its ${sessionLength} ran out | No |
+| 404 | No session with this code, its ${sessionLength} ran out, or its prepared link expired | No |
 | 410 | The session has ended | No, unless the machine had already started it |
+| 409 | The prepared link was already used. Only the machine sees this | No |
 | 413 | The command is over ${maxCommandSize}, or stdout and stderr together are over ${maxOutputSize} | If it was the output, yes |
 | 429 | More than 300 requests a minute from your address | No |
 | 503 | The machine is not connected, or still busy with an earlier command | No, so it is safe to send again |

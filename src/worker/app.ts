@@ -8,8 +8,8 @@ import { base64Encode, randomSessionCode } from "../shared/crypto";
 import { BadRequestError, cleanString, normalizeTimeout, PayloadTooLargeError, readLimitedBytes, textResponse } from "../shared/http";
 import { logInfo } from "../shared/log";
 import { guide } from "../site/guide";
-import { homePage, notFoundPage, startCommands } from "../site/pages";
-import type { CommandBridge, Session } from "./durable-objects/command-bridge";
+import { homePage, joinPage, notFoundPage, startCommands } from "../site/pages";
+import type { Agent, CommandBridge, Session } from "./durable-objects/command-bridge";
 import type { Env } from "./env";
 
 type AppContext = Context<{ Bindings: Env }>;
@@ -39,8 +39,7 @@ app.get("/", (c) => {
   const baseUrl = new URL(c.req.url).origin;
   if (wantsMarkdown(c.req.raw.headers)) return guideResponse(baseUrl);
   if (wantsHtml(c.req.raw.headers)) return c.html(homePage(baseUrl));
-  if (wantsPowerShell(c.req.raw.headers)) return textResponse(powerShellAgentScript(baseUrl));
-  return textResponse(shellAgentScript(baseUrl), 200, { "Content-Type": "text/x-shellscript; charset=utf-8" });
+  return agentResponse(c);
 });
 
 app.get("/llms.txt", (c) => guideResponse(new URL(c.req.url).origin));
@@ -57,18 +56,36 @@ app.get("/sitemap.xml", (c) => {
 });
 
 app.post("/", async (c) => {
-  const agent = {
-    shell: cleanString(c.req.header("x-agent-shell"), 40) || "sh",
-    platform: cleanString(c.req.header("x-agent-platform"), 120)
-  };
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const code = randomSessionCode();
-    if (await c.env.COMMAND_BRIDGES.getByName(code).create(code, agent)) {
-      logInfo("session_created", agent);
-      return textResponse(`${code}\n`, 201);
-    }
-  }
-  throw new Error("Could not allocate session code");
+  const agent = readAgent(c);
+  const code = await allocateSession(c, (bridge, candidate) => bridge.create(candidate, agent));
+  logInfo("session_created", agent);
+  return textResponse(`${code}\n`, 201);
+});
+
+app.post("/prepare", async (c) => {
+  const code = await allocateSession(c, (bridge, candidate) => bridge.prepare(candidate));
+  logInfo("session_prepared", {});
+  const link = `${new URL(c.req.url).origin}/${code}/join`;
+  const { sh, powershell } = startCommands(link);
+  if (c.req.header("accept")?.includes("application/json")) return Response.json({ code, link, sh, powershell }, { status: 201 });
+  return textResponse(`Session: ${code}\n\nSend one of these to the person at the machine:\n\nmacOS and Linux:     ${sh}\nWindows PowerShell:  ${powershell}\nEither, in a browser: ${link}\n`, 201);
+});
+
+app.get("/:code/join", (c) => {
+  const code = c.req.param("code").toLowerCase();
+  if (!sessionCodePattern.test(code)) return c.notFound();
+  if (wantsHtml(c.req.raw.headers)) return c.html(joinPage(`${new URL(c.req.url).origin}/${code}/join`));
+  return agentResponse(c, code);
+});
+
+app.post("/:code/join", async (c) => {
+  const guard = await requireSession(c);
+  if ("response" in guard) return guard.response;
+
+  const agent = readAgent(c);
+  if (!guard.session.waiting || !(await guard.bridge.join(agent))) return textResponse("This link was already used. Ask for a new one.\n", 409);
+  logInfo("session_joined", agent);
+  return textResponse(`${guard.session.code}\n`);
 });
 
 app.get("/:code", async (c) => {
@@ -81,6 +98,7 @@ app.get("/:code", async (c) => {
     shell: session.shell,
     platform: session.platform,
     connected: session.connected,
+    waiting: Boolean(session.waiting),
     expiresAt: new Date(session.expiresAt).toISOString()
   });
 });
@@ -92,7 +110,10 @@ app.post("/:code", async (c) => {
   const input = await readCommand(c.req.raw);
   if (input.command.byteLength === 0) return textResponse("Command is required\n", 400);
 
-  const outcome = await guard.bridge.run(input);
+  const commandId = crypto.randomUUID();
+  if (guard.session.waiting) c.req.raw.signal.addEventListener("abort", () => c.executionCtx.waitUntil(guard.bridge.withdraw(commandId)));
+  const outcome = await guard.bridge.run({ id: commandId, ...input });
+  if (outcome.kind === "waiting") return textResponse("Nobody has connected the machine yet, so the command did not run. Send it again to keep waiting.\n", 503);
   if (outcome.kind === "disconnected") return textResponse(`The machine is not connected, so the command did not run. ${reconnectHint(c, guard.session)}\n`, 503);
   if (outcome.kind === "busy") return textResponse("The machine is still busy with an earlier command, so this one did not run. Commands run one at a time. Try again.\n", 503);
   if (outcome.kind === "timeout")
@@ -155,6 +176,27 @@ app.post("/:code/result/:commandId", async (c) => {
 });
 
 app.notFound((c) => (wantsHtml(c.req.raw.headers) ? c.html(notFoundPage(), 404) : textResponse("Not found\n", 404)));
+
+function agentResponse(c: AppContext, preparedCode?: string): Response {
+  const baseUrl = new URL(c.req.url).origin;
+  if (wantsPowerShell(c.req.raw.headers)) return textResponse(powerShellAgentScript(baseUrl, preparedCode));
+  return textResponse(shellAgentScript(baseUrl, preparedCode), 200, { "Content-Type": "text/x-shellscript; charset=utf-8" });
+}
+
+function readAgent(c: AppContext): Agent {
+  return {
+    shell: cleanString(c.req.header("x-agent-shell"), 40) || "sh",
+    platform: cleanString(c.req.header("x-agent-platform"), 120)
+  };
+}
+
+async function allocateSession(c: AppContext, claim: (bridge: DurableObjectStub<CommandBridge>, code: string) => Promise<boolean>): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const code = randomSessionCode();
+    if (await claim(c.env.COMMAND_BRIDGES.getByName(code), code)) return code;
+  }
+  throw new Error("Could not allocate session code");
+}
 
 async function requireSession(c: AppContext, options: { allowEnded?: boolean; includeConnectionStatus?: boolean } = {}): Promise<SessionGuard> {
   const address = c.req.header("cf-connecting-ip");

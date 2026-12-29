@@ -48,11 +48,20 @@ function usage(origin: string): Section[] {
       title: "From anywhere",
       rows: [
         [
+          `curl -X POST ${origin}/prepare`,
+          "Prepare a connection",
+          "Makes the code before anyone is at the machine and prints the line to send them. The link works once, within 24 hours. It contains the code, so send it privately. Commands you send before they run it wait, and start the moment the machine connects."
+        ],
+        [
           `curl ${origin}/<code> -d pwd`,
           "Run a command",
           'Returns stdout then stderr exactly as written, binary included, with the exit code in the X-Exit-Code header. A command that runs out of time returns exit code 124 with "Command timed out after N seconds" on stderr. Use --data-raw if the command starts with @. Commands run one at a time. Sent together they can run in any order, so wait for each answer when the order matters.'
         ],
-        [`curl ${origin}/<code>`, "Check the session", "Returns JSON with code, shell (sh or powershell), platform, connected and expiresAt. Check shell before choosing command syntax."],
+        [
+          `curl ${origin}/<code>`,
+          "Check the session",
+          "Returns JSON with code, shell (sh or powershell), platform, connected, waiting (prepared, nobody has connected yet) and expiresAt. Check shell before choosing command syntax."
+        ],
         [`curl -X DELETE ${origin}/<code>`, "End the session", "The agent exits. Sessions also end on their own after 2 hours."]
       ]
     },
@@ -76,10 +85,11 @@ function usage(origin: string): Section[] {
   ];
 }
 
-const RECIPES = '"Run a long job", "Send quotes safely", "Run a bash script", "Send a file", "Fetch a file, or large output", "Call it from Python", "Work with a PowerShell machine".';
+const RECIPES =
+  '"Connect the moment someone runs your line", "Run a long job", "Send quotes safely", "Run a bash script", "Send a file", "Fetch a file, or large output", "Call it from Python", "Work with a PowerShell machine".';
 
 const LIMITS =
-  "Sessions last 2 hours. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown or expired session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
+  "Sessions last 2 hours from when the machine connects. Commands up to 64 KB, output up to 1 MB. Errors are plain text: 404 unknown or expired session, 410 ended, 413 too large, 429 more than 300 lookups a minute, 503 machine not connected or busy (the command did not run), 504 no result in time (it may have run). The code is the only key, so end the session when you're done.";
 
 export function scriptUsage(origin: string, comment: string): string {
   const lines = [`reach: ${TAGLINE}`, "", `Full guide: ${origin}/llms.txt`, `Its recipes: ${RECIPES}`, ""];
@@ -110,6 +120,18 @@ ${sections.slice(0, 2).join("")}
       image: `${origin}/social/reach.png`,
       index: true
     }
+  );
+}
+
+export function joinPage(link: string): string {
+  const { sh, powershell } = startCommands(link);
+  const description = "Someone wants to run commands on this machine.";
+  return layout(
+    "Connect this machine · reach",
+    `<h1>Connect this machine</h1>
+<p>Run one line in a terminal and leave it open. Whoever sent you this link can then run commands on this machine as you, for up to 2 hours. Only do this if you trust them. Ctrl+C stops it.</p>
+<h2>Run one of these</h2><dl class="commands"><dt>${escapeHtml(sh)}</dt><dd>macOS and Linux</dd><dt>${escapeHtml(powershell)}</dt><dd>Windows PowerShell</dd></dl>`,
+    { description }
   );
 }
 
