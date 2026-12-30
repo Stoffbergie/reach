@@ -50,6 +50,23 @@ irm https://reach.stoff.dev | iex         # Windows PowerShell
 
 The agent prints an 8-character code and copies it to your clipboard.
 
+### Prepare it for someone else
+
+Make the code first, so the other person only runs one line and sends nothing back:
+
+```console
+$ curl -X POST https://reach.stoff.dev/prepare
+Session: 1234abcd
+
+Send one of these to the person at the machine:
+
+macOS and Linux:     curl -sS https://reach.stoff.dev/1234abcd/join | sh
+Windows PowerShell:  irm https://reach.stoff.dev/1234abcd/join | iex
+Either, in a browser: https://reach.stoff.dev/1234abcd/join
+```
+
+Commands you send before they run it wait, and start the moment the machine connects. The link works once, within 24 hours. It contains the code, so send it privately.
+
 ## Send commands
 
 | Do this                      | With                                                              |
@@ -62,7 +79,7 @@ The agent prints an 8-character code and copies it to your clipboard.
 
 Output comes back exactly as the command wrote it, binary included, stdout then stderr, with the exit code in the `X-Exit-Code` header. A command that hits its timeout (default 30 seconds, up to 50) returns exit code 124 with `Command timed out after N seconds` on stderr.
 
-The session check returns JSON with `code`, `shell` (`sh` or `powershell`), `platform`, `connected` and `expiresAt`.
+The session check returns JSON with `code`, `shell` (`sh` or `powershell`), `platform`, `connected`, `waiting` (prepared, nobody has connected yet) and `expiresAt`.
 
 <details>
 <summary><strong>For scripts and AI agents</strong></summary>
@@ -94,6 +111,7 @@ Errors are plain text with a status code:
 | 400    | Empty command or invalid JSON                                |
 | 404    | Unknown or expired session                                   |
 | 410    | Session ended                                                |
+| 409    | Prepared link already used                                   |
 | 413    | Command over 64 KB or output over 1 MB                       |
 | 429    | More than 300 lookups a minute from your IP or IPv6 /64      |
 | 503    | Machine not connected or still busy; the command did not run |
@@ -109,12 +127,13 @@ The 8-character code is the only key to the session. Treat it like a password, s
 
 ## Limits
 
-| Item    | Limit        |
-| ------- | ------------ |
-| Session | 2 hours      |
-| Command | 64 KB        |
-| Output  | 1 MB         |
-| Timeout | 1-50 seconds |
+| Item                 | Limit        |
+| -------------------- | ------------ |
+| Session              | 2 hours      |
+| Unused prepared link | 24 hours     |
+| Command              | 64 KB        |
+| Output               | 1 MB         |
+| Timeout              | 1-50 seconds |
 
 ## How it works
 

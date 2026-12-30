@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { agentReturnMs, maxCommandWaitMs, nextWaitMs, pickupCheckMs, resultGraceMs, sessionTtlMs } from "../../shared/config";
+import { agentReturnMs, maxCommandWaitMs, nextWaitMs, pickupCheckMs, preparedHoldMs, preparedTtlMs, resultGraceMs, sessionTtlMs } from "../../shared/config";
 import { logInfo } from "../../shared/log";
 import type { Env } from "../env";
 
@@ -13,6 +13,7 @@ export type Session = Agent & {
   createdAt: number;
   expiresAt: number;
   endedAt?: number;
+  waiting?: boolean;
 };
 
 export type Command = {
@@ -28,7 +29,14 @@ export type CommandOutput = {
   stderr: Uint8Array;
 };
 
-export type CommandOutcome = { kind: "done"; output: CommandOutput } | { kind: "timeout" } | { kind: "ended" } | { kind: "oversized" } | { kind: "disconnected" } | { kind: "busy" };
+export type CommandOutcome =
+  | { kind: "done"; output: CommandOutput }
+  | { kind: "timeout" }
+  | { kind: "ended" }
+  | { kind: "oversized" }
+  | { kind: "disconnected" }
+  | { kind: "waiting" }
+  | { kind: "busy" };
 
 type Pending = {
   resolve: (outcome: CommandOutcome) => void;
@@ -58,6 +66,30 @@ export class CommandBridge extends DurableObject<Env> {
     return true;
   }
 
+  async prepare(code: string): Promise<boolean> {
+    if (await this.session()) return false;
+    const now = Date.now();
+    const session: Session = { code, shell: "", platform: "", createdAt: now, expiresAt: now + preparedTtlMs, waiting: true };
+    await this.ctx.storage.put("session", session);
+    await this.ctx.storage.setAlarm(session.expiresAt);
+    return true;
+  }
+
+  async join(agent: Agent): Promise<boolean> {
+    const session = await this.session();
+    if (!session?.waiting || session.endedAt) return false;
+    const now = Date.now();
+    const joined: Session = { ...session, ...agent, waiting: false, expiresAt: now + sessionTtlMs };
+    await this.ctx.storage.put("session", joined);
+    await this.ctx.storage.setAlarm(joined.expiresAt);
+    this.expectAgentWithin(agentReturnMs);
+    for (const [commandId, pending] of this.pending) {
+      clearTimeout(pending.timer);
+      pending.timer = this.schedulePickupCheck(commandId, now);
+    }
+    return true;
+  }
+
   async session(): Promise<Session | undefined> {
     return this.ctx.storage.get<Session>("session");
   }
@@ -72,14 +104,20 @@ export class CommandBridge extends DurableObject<Env> {
     return this.pollers.length > 0 || Date.now() < this.agentDueBy;
   }
 
-  async run(input: Omit<Command, "id">): Promise<CommandOutcome> {
-    if (!(await this.active())) return { kind: "ended" };
+  async run(input: Omit<Command, "id"> & { id?: string }): Promise<CommandOutcome> {
+    const session = await this.session();
+    if (!session || session.endedAt) return { kind: "ended" };
     const command: Command = { id: crypto.randomUUID(), ...input };
     logInfo("command_sent", { commandId: command.id, bytes: command.command.byteLength, timeout: command.timeout });
     return new Promise((resolve) => {
-      this.pending.set(command.id, { resolve, timer: this.schedulePickupCheck(command.id, Date.now()) });
+      const timer = session.waiting ? setTimeout(() => this.finish(command.id, { kind: "waiting" }), preparedHoldMs) : this.schedulePickupCheck(command.id, Date.now());
+      this.pending.set(command.id, { resolve, timer });
       this.dispatch(command);
     });
+  }
+
+  withdraw(commandId: string): void {
+    if (this.queue.some((command) => command.id === commandId)) this.finish(commandId, { kind: "disconnected" });
   }
 
   async next(pollId: string, lastReceivedId?: string): Promise<Command | null> {

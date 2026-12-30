@@ -2,18 +2,24 @@ import { defaultCommandTimeoutSeconds, resultRetrySeconds } from "../shared/conf
 import { quotePowerShell } from "../shared/strings";
 import { scriptUsage } from "../site/pages";
 
-export function powerShellAgentScript(baseUrl: string): string {
+export function powerShellAgentScript(baseUrl: string, preparedCode?: string): string {
+  const startPath = preparedCode ? `/${preparedCode}/join` : "/";
   return `${scriptUsage(baseUrl, "#")}
 $ErrorActionPreference = "Stop"
 $BaseUrl = ${quotePowerShell(baseUrl)}
+$StartPath = ${quotePowerShell(startPath)}
 $PlatformName = if ($PSVersionTable.Platform) { [string]$PSVersionTable.Platform } else { [string][Environment]::OSVersion.Platform }
-$Code = ([string](Invoke-RestMethod -Method Post -Uri "$BaseUrl/" -Headers @{ "X-Agent-Shell" = "powershell"; "X-Agent-Platform" = $PlatformName })).Trim()
-$Clipboard = "copied to clipboard"
+$Code = ([string](Invoke-RestMethod -Method Post -Uri "$BaseUrl$StartPath" -Headers @{ "X-Agent-Shell" = "powershell"; "X-Agent-Platform" = $PlatformName })).Trim()
 
-try {
-  Set-Clipboard -Value $Code
-} catch {
-  $Clipboard = "clipboard copy unavailable"
+if ($StartPath -ne "/") {
+  $SessionNote = "connected, nothing to send back"
+} else {
+  try {
+    Set-Clipboard -Value $Code
+    $SessionNote = "copied to clipboard"
+  } catch {
+    $SessionNote = "clipboard copy unavailable"
+  }
 }
 
 function Decode-Base64Text([string]$Value) {
@@ -143,7 +149,7 @@ function Run-Command([string]$CommandBody, [string]$Cwd, [int]$TimeoutSeconds) {
   }
 }
 
-Write-Host "Session: $Code ($Clipboard)"
+Write-Host "Session: $Code ($SessionNote)"
 Write-Host "Stop anytime: Ctrl+C"
 
 try { [Console]::TreatControlCAsInput = $false } catch {}

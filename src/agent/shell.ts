@@ -2,11 +2,13 @@ import { defaultCommandTimeoutSeconds, resultRetrySeconds } from "../shared/conf
 import { quoteShell } from "../shared/strings";
 import { scriptUsage } from "../site/pages";
 
-export function shellAgentScript(baseUrl: string): string {
+export function shellAgentScript(baseUrl: string, preparedCode?: string): string {
+  const startPath = preparedCode ? `/${preparedCode}/join` : "/";
   return `#!/bin/sh
 ${scriptUsage(baseUrl, "#")}
 set -u
 BASE_URL=${quoteShell(baseUrl)}
+START_PATH=${quoteShell(startPath)}
 
 copy_text() {
   if command -v pbcopy >/dev/null 2>&1; then
@@ -94,15 +96,24 @@ run_shell() {
   return "$exit_code"
 }
 
-CODE=$(curl -fsS --connect-timeout 5 --max-time 15 -X POST -H "X-Agent-Shell: sh" -H "X-Agent-Platform: $(uname -s)" "$BASE_URL/") || exit 1
+CODE=$(curl -sS --connect-timeout 5 --max-time 15 -X POST -H "X-Agent-Shell: sh" -H "X-Agent-Platform: $(uname -s)" "$BASE_URL$START_PATH") || exit 1
+case "$CODE" in
+  ????????) ;;
+  *)
+    printf '%s\\n' "$CODE" >&2
+    exit 1
+    ;;
+esac
 
-if copy_text "$CODE"; then
-  CLIPBOARD='copied to clipboard'
+if [ "$START_PATH" != "/" ]; then
+  SESSION_NOTE='connected, nothing to send back'
+elif copy_text "$CODE"; then
+  SESSION_NOTE='copied to clipboard'
 else
-  CLIPBOARD='clipboard copy unavailable'
+  SESSION_NOTE='clipboard copy unavailable'
 fi
 
-printf 'Session: %s (%s)\\nStop anytime: Ctrl+C\\n' "$CODE" "$CLIPBOARD"
+printf 'Session: %s (%s)\\nStop anytime: Ctrl+C\\n' "$CODE" "$SESSION_NOTE"
 trap 'exit 0' INT TERM
 trap cleanup EXIT
 
