@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { test } from "vite-plus/test";
 import { baseUrl, createSession, end, findCommand, postResult, send, sleep, startAgent, startPowerShellAgent, startShellAgent, takeCommand, type Agent, type JsonOutput } from "../helpers/reach";
 

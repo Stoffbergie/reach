@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { test } from "vite-plus/test";
 import { quotePowerShell, quoteShell } from "../../src/shared/strings";
 import { findCommand } from "../helpers/reach";
@@ -12,8 +12,8 @@ const powerShell = findCommand(process.platform === "win32" ? ["pwsh", "powershe
 const specials = fc.constantFrom("'", '"', "`", "$", "\\", "\n", "‘", "’", "‚", "‛", "“", "”", "„", "(", ")", "{", "}", ";", "&", "|", "#", " ");
 const quotable = fc.array(fc.oneof(specials, fc.string({ unit: "binary", maxLength: 3 })), { maxLength: 12 }).map((parts) => parts.join("").replaceAll("\0", ""));
 
-test.skipIf(!findCommand("sh"))("shell quoting round-trips any string", () => {
-  fc.assert(
+test.skipIf(!findCommand("sh"))("shell quoting round-trips any string", async () => {
+  await fc.assert(
     fc.property(quotable, (value) => {
       assert.equal(spawnSync("sh", ["-c", `printf '%s' ${quoteShell(value)}`], { encoding: "utf8" }).stdout, value);
     }),
@@ -24,7 +24,7 @@ test.skipIf(!findCommand("sh"))("shell quoting round-trips any string", () => {
 test.skipIf(!powerShell)(
   "PowerShell quoting round-trips any string",
   async () => {
-    const values = fc.sample(quotable, 200);
+    const values = await fc.sample(quotable, { numRuns: 200 });
     const script = values.map((value) => `[Console]::Out.Write("<" + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(${quotePowerShell(value)})) + ">")`).join("\n");
     const dir = await mkdtemp(join(tmpdir(), "reach-quote-"));
     try {
