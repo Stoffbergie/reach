@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { test } from "vite-plus/test";
 import { baseUrl, end, findCommand, sleep, startShellAgent, type Agent, type JsonOutput } from "../helpers/reach";
 
